@@ -3,13 +3,13 @@
 **Local AI popup for selected text on Android.** Select any text in any app, tap
 **KlarText** in the text-selection menu, and a popup lets you:
 
-- ð **Translate** it (15 target languages, auto-detected source language)
-- âï¸ **Fix grammar & punctuation** (Rechtschreibung + Satzzeichen/Kommasetzung)
-- ð **Explain** the meaning of a word or passage
-- ð **Rephrase** it in a cleaner style
+- 🌐 **Translate** it (15 target languages, auto-detected source language)
+- ✍️ **Fix grammar & punctuation** (Rechtschreibung + Satzzeichen/Kommasetzung)
+- 📖 **Explain** the meaning of a word or passage
+- 🔁 **Rephrase** it in a cleaner style
 
 Everything runs **100% on-device** with a local Gemma model via
-[LiteRT-MM](https://developers.google.com/edge/litert-lm/android). No account, no
+[LiteRT-LM](https://developers.google.com/edge/litert-lm/android). No account, no
 cloud, no telemetry. Internet is needed **once**, to download the model.
 
 ## How it works
@@ -32,7 +32,7 @@ be written back into the original text field ("Replace").
      [`litert-community`](https://huggingface.co/litert-community) org
      (e.g. Gemma 3 1B IT for older phones, Gemma 4 E2B for 8 GB+ RAM devices).
    - Or use **Import model file** if you downloaded a `.litertlm` manually.
-4. Done. Select text anywhere â **KlarText** â choose an action.
+4. Done. Select text anywhere → **KlarText** → choose an action.
 
 ## Building
 
@@ -41,20 +41,20 @@ With Android Studio: open the project and press Run.
 Without Android Studio, the included GitHub Actions workflow
 (`.github/workflows/android.yml`) builds the APK automatically on every push
 to `main` and uploads it as an artifact. You can also trigger it manually via
-**Actions â Build APK â Run workflow**.
+**Actions → Build APK → Run workflow**.
 
-Command line (requires JDK 17 and Gradle 8.10+):
+Command line (requires JDK 17 and Gradle 8.14.4+):
 
 ```bash
 gradle assembleDebug
-# â app/build/outputs/apk/debug/app-debug.apk
+# → app/build/outputs/apk/debug/app-debug.apk
 ```
 
 ## Tips
 
-- **Backend**: Settings lets you switch CPU â GPU. GPU is much faster on
+- **Backend**: Settings lets you switch CPU ↔ GPU. GPU is much faster on
   supported devices; if the app crashes on model load, switch back to CPU.
-- **Model choice**: bigger = better quality but slower and more RAM. A 1Bâ4B
+- **Model choice**: bigger = better quality but slower and more RAM. A 1B-4B
   quantized Gemma is a good starting point.
 - **First popup after boot** takes a few seconds (model load); afterwards the
   model stays in memory.
@@ -74,5 +74,5 @@ app/src/main/java/dev/marlschu/klartext/
 
 ## License
 
-Apache 2.0 â see [LICENSE](LICENSE). Gemma models are subject to Google's
+Apache 2.0; see [LICENSE](LICENSE). Gemma models are subject to Google's
 Gemma Terms of Use.

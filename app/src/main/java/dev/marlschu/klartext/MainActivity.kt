@@ -28,7 +28,7 @@ class MainActivity : AppCompatActivity() {
     ) { uri: Uri? ->
         uri ?: return@registerForActivityResult
         lifecycleScope.launch {
-            setStatus("Importing modelâ¦")
+            setStatus("Importing model…")
             try {
                 ModelManager.import(this@MainActivity, uri)
                 Toast.makeText(this@MainActivity, "Model imported", Toast.LENGTH_SHORT).show()
@@ -103,7 +103,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun download(url: String) {
         lifecycleScope.launch {
-            setStatus("Downloading modelâ¦")
+            setStatus("Downloading model…")
             progress.visibility = android.view.View.VISIBLE
             progressLabel.visibility = android.view.View.VISIBLE
             try {
@@ -123,10 +123,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun testModel() {
         lifecycleScope.launch {
-            setStatus("Loading modelâ¦")
+            setStatus("Loading model…")
             try {
                 LlmEngine.ensureLoaded(this@MainActivity)
-                setStatus("Generatingâ¦")
+                setStatus("Generating…")
                 val sb = StringBuilder()
                 LlmEngine.generate("Say hello in one short sentence.").collect { s -> sb.append(s) }
                 setStatus("Model says: $sb")

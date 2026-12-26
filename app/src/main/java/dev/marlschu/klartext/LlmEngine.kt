@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 
 /**
  * Singleton wrapper around the LiteRT-LM engine running a local Gemma model.
@@ -27,8 +28,12 @@ object LlmEngine {
 
     val isLoaded: Boolean get() = engine != null
 
+    suspend fun ensureLoaded(ctx: Context) = withContext(Dispatchers.Default) {
+        ensureLoadedBlocking(ctx)
+    }
+
     @Synchronized
-    fun ensureLoaded(ctx: Context) {
+    private fun ensureLoadedBlocking(ctx: Context) {
         val model = ModelManager.modelFile(ctx)
         if (engine != null && loadedPath == model.absolutePath) return
         if (!model.exists()) {

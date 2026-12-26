@@ -58,7 +58,7 @@ class ProcessTextActivity : AppCompatActivity() {
         inputPreview = findViewById(R.id.inputPreview)
 
         inputPreview.text = if (selectedText.length > 300) {
-            selectedText.take(300) + "â¦"
+            selectedText.take(300) + "…"
         } else selectedText
 
         langSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, languages)
