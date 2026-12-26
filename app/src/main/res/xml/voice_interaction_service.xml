@@ -3,6 +3,6 @@
     android:sessionService="dev.marlschu.klartext.KlarTextVoiceInteractionSessionService"
     android:recognitionService="dev.marlschu.klartext.OnDeviceRecognitionService"
     android:settingsActivity="dev.marlschu.klartext.SettingsActivity"
-    android:supportsAssist="false"
+    android:supportsAssist="true"
     android:supportsLaunchVoiceAssistFromKeyguard="false"
     android:supportsLocalInteraction="true" />

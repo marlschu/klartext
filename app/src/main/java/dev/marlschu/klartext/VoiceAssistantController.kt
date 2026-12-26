@@ -65,6 +65,7 @@ class VoiceAssistantController(context: Context) {
     val state = _state.asStateFlow()
     private var generationJob: Job? = null
     private var nextMessageId = 0L
+    private var interactionVersion = 0L
 
     fun toggleMicrophone() {
         if (_state.value.status == VoiceStatus.LISTENING) {
@@ -72,6 +73,7 @@ class VoiceAssistantController(context: Context) {
             _state.update { it.copy(status = VoiceStatus.THINKING) }
             return
         }
+        interactionVersion++
         generationJob?.cancel()
         tts.stop()
         recognizer.close()
@@ -79,6 +81,7 @@ class VoiceAssistantController(context: Context) {
     }
 
     fun stop() {
+        interactionVersion++
         generationJob?.cancel()
         recognizer.close()
         tts.stop()
@@ -87,6 +90,7 @@ class VoiceAssistantController(context: Context) {
     }
 
     fun close() {
+        interactionVersion++
         generationJob?.cancel()
         recognizer.close()
         tts.close()
@@ -95,6 +99,7 @@ class VoiceAssistantController(context: Context) {
     }
 
     private fun startListening() {
+        val interaction = interactionVersion
         val state = _state.value
         val error = when {
             !state.hasModel -> appContext.getString(R.string.voice_no_model)
@@ -119,30 +124,35 @@ class VoiceAssistantController(context: Context) {
         recognizer.start(
             locale = Locale.getDefault(),
             onPartial = { text ->
-                if (_state.value.status == VoiceStatus.LISTENING) {
+                if (interaction == interactionVersion && _state.value.status == VoiceStatus.LISTENING) {
                     _state.update { it.copy(partialText = text) }
                 }
             },
-            onResult = { text -> handleUserText(text) },
+            onResult = { text ->
+                if (interaction == interactionVersion) handleUserText(text, interaction)
+            },
             onError = { message ->
-                generationJob?.cancel()
-                _state.update {
-                    it.copy(
-                        status = VoiceStatus.ERROR,
-                        error = message,
-                        partialText = "",
-                    )
+                if (interaction == interactionVersion) {
+                    generationJob?.cancel()
+                    _state.update {
+                        it.copy(
+                            status = VoiceStatus.ERROR,
+                            error = message,
+                            partialText = "",
+                        )
+                    }
                 }
             },
             onEndpoint = {
-                if (_state.value.status == VoiceStatus.LISTENING) {
+                if (interaction == interactionVersion && _state.value.status == VoiceStatus.LISTENING) {
                     _state.update { it.copy(status = VoiceStatus.THINKING) }
                 }
             },
         )
     }
 
-    private fun handleUserText(text: String) {
+    private fun handleUserText(text: String, interaction: Long) {
+        if (interaction != interactionVersion) return
         val userMessage = VoiceMessage(++nextMessageId, text, isUser = true)
         _state.update {
             it.copy(
@@ -155,14 +165,16 @@ class VoiceAssistantController(context: Context) {
         generationJob = scope.launch {
             try {
                 LlmEngine.ensureLoaded(appContext)
+                if (interaction != interactionVersion) return@launch
                 val prompt = VoicePrompt.build(_state.value.messages)
                 val assistantId = ++nextMessageId
                 _state.update {
                     it.copy(messages = it.messages + VoiceMessage(assistantId, "", isUser = false))
                 }
                 LlmEngine.generate(prompt).collect { token ->
-                    appendToMessage(assistantId, token)
+                    appendToMessage(assistantId, token, interaction)
                 }
+                if (interaction != interactionVersion) return@launch
                 val response = _state.value.messages
                     .firstOrNull { it.id == assistantId }
                     ?.text
@@ -171,11 +183,13 @@ class VoiceAssistantController(context: Context) {
                 if (response.isNotEmpty() && Prefs.voiceReplies) {
                     _state.update { it.copy(status = VoiceStatus.SPEAKING) }
                     tts.speak(response) {
-                        _state.update { current ->
-                            if (current.status == VoiceStatus.SPEAKING) {
-                                current.copy(status = VoiceStatus.IDLE)
-                            } else {
-                                current
+                        if (interaction == interactionVersion) {
+                            _state.update { current ->
+                                if (current.status == VoiceStatus.SPEAKING) {
+                                    current.copy(status = VoiceStatus.IDLE)
+                                } else {
+                                    current
+                                }
                             }
                         }
                     }
@@ -185,17 +199,20 @@ class VoiceAssistantController(context: Context) {
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                _state.update {
-                    it.copy(
-                        status = VoiceStatus.ERROR,
-                        error = t.message ?: "unknown error",
-                    )
+                if (interaction == interactionVersion) {
+                    _state.update {
+                        it.copy(
+                            status = VoiceStatus.ERROR,
+                            error = t.message ?: "unknown error",
+                        )
+                    }
                 }
             }
         }
     }
 
-    private fun appendToMessage(id: Long, token: String) {
+    private fun appendToMessage(id: Long, token: String, interaction: Long) {
+        if (interaction != interactionVersion) return
         _state.update { current ->
             current.copy(
                 messages = current.messages.map { message ->
