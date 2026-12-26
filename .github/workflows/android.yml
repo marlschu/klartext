@@ -23,6 +23,9 @@ jobs:
         with:
           gradle-version: 9.6.0
 
+      - name: Run Android lint
+        run: gradle lintDebug --stacktrace
+
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
 
