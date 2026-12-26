@@ -1,0 +1,381 @@
+package dev.marlschu.klartext
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+@Composable
+fun MainScreen(
+    viewModel: MainViewModel,
+    capabilities: VoiceCapabilities,
+    onImport: () -> Unit,
+    onGrantMicrophone: () -> Unit,
+    onAssistant: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.app_name)) },
+                actions = {
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings))
+                    }
+                },
+            )
+        },
+    ) { scaffoldPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(scaffoldPadding),
+            contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    ),
+                ) {
+                    Column(modifier = Modifier.padding(24.dp)) {
+                        Text(
+                            text = stringResource(R.string.main_tagline),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.main_subtitle),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StatusChip(stringResource(R.string.on_device))
+                            StatusChip(stringResource(R.string.no_cloud))
+                        }
+                    }
+                }
+            }
+
+            if (state.message != null) {
+                item {
+                    Card {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(state.message.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+                            if (state.testing || state.importing) {
+                                Spacer(Modifier.height(12.dp))
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Column {
+                    Text(
+                        text = stringResource(R.string.models_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = stringResource(R.string.models_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            items(state.models, key = { it.id }) { option ->
+                ModelCard(
+                    option = option,
+                    state = state,
+                    onSelect = { viewModel.selectModel(option) },
+                )
+            }
+
+            item {
+                OutlinedButton(
+                    onClick = onImport,
+                    enabled = state.downloadingModelId == null && !state.importing,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (state.importing) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Filled.UploadFile, contentDescription = null)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.import_model))
+                }
+                Text(
+                    text = stringResource(R.string.keep_open),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+
+            item {
+                Button(
+                    onClick = viewModel::testModel,
+                    enabled = state.hasModel && !state.testing && state.downloadingModelId == null,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (state.testing) stringResource(R.string.testing)
+                        else stringResource(R.string.test_model),
+                    )
+                }
+                if (state.testResult != null) {
+                    Card(modifier = Modifier.padding(top = 12.dp)) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = stringResource(R.string.local_test_result),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(state.testResult.orEmpty())
+                        }
+                    }
+                }
+            }
+
+            item {
+                AssistantCard(
+                    capabilities = capabilities,
+                    onAssistant = onAssistant,
+                    onGrantMicrophone = onGrantMicrophone,
+                )
+            }
+
+            item {
+                Text(
+                    text = stringResource(R.string.privacy_footer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusChip(text: String) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+}
+
+@Composable
+private fun ModelCard(
+    option: ModelOption,
+    state: MainUiState,
+    onSelect: () -> Unit,
+) {
+    val installed = state.hasModel && state.installedModelId == option.id
+    val downloading = state.downloadingModelId == option.id
+    Card {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = option.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (option.recommended) {
+                    AssistChip(onClick = {}, label = { Text(stringResource(R.string.recommended)) })
+                } else if (installed) {
+                    AssistChip(onClick = {}, label = { Text(stringResource(R.string.installed)) })
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = option.description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "${option.sizeLabel} · ${option.backend}",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            if (downloading) {
+                Spacer(Modifier.height(12.dp))
+                LinearProgressIndicator(
+                    progress = { state.downloadProgress / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = "${state.downloadProgress}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = onSelect,
+                enabled = state.downloadingModelId == null && !state.importing,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    if (installed) Icons.Filled.Check else Icons.Filled.Download,
+                    contentDescription = null,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    when {
+                        downloading -> stringResource(R.string.downloading)
+                        installed -> stringResource(R.string.installed)
+                        else -> stringResource(R.string.download)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssistantCard(
+    capabilities: VoiceCapabilities,
+    onAssistant: () -> Unit,
+    onGrantMicrophone: () -> Unit,
+) {
+    Card {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Text(
+                text = stringResource(R.string.assistant_title),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.assistant_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            CapabilityRow(
+                label = stringResource(R.string.voice_android_version),
+                available = capabilities.apiSupported,
+            )
+            CapabilityRow(
+                label = stringResource(R.string.offline_recognition),
+                available = capabilities.recognitionAvailable,
+            )
+            CapabilityRow(
+                label = stringResource(R.string.offline_tts),
+                available = capabilities.offlineTtsAvailable,
+            )
+            CapabilityRow(
+                label = stringResource(
+                    if (capabilities.microphoneGranted) R.string.microphone_granted
+                    else R.string.grant_microphone,
+                ),
+                available = capabilities.microphoneGranted,
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = onAssistant, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.Mic, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (capabilities.assistantHeld) stringResource(R.string.assistant_enabled)
+                    else stringResource(R.string.setup_assistant),
+                )
+            }
+            if (!capabilities.microphoneGranted) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = onGrantMicrophone, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.grant_microphone))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(
+                    if (capabilities.isReady) R.string.voice_ready else R.string.voice_not_ready,
+                ),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (capabilities.isReady) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CapabilityRow(label: String, available: Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = if (available) Icons.Filled.Check else Icons.Filled.Mic,
+            contentDescription = null,
+            tint = if (available) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            text = stringResource(if (available) R.string.available else R.string.unavailable),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

@@ -1,78 +1,46 @@
 # KlarText
 
-**Local AI popup for selected text on Android.** Select any text in any app, tap
-**KlarText** in the text-selection menu, and a popup lets you:
+**Private, local AI for selected text and Android's digital-assistant gesture.** KlarText uses LiteRT-LM with Gemma models on-device. Inference, speech recognition, and spoken replies do not intentionally use cloud services.
 
-- 🌐 **Translate** it (15 target languages, auto-detected source language)
-- ✍️ **Fix grammar & punctuation** (Rechtschreibung + Satzzeichen/Kommasetzung)
-- 📖 **Explain** the meaning of a word or passage
-- 🔁 **Rephrase** it in a cleaner style
+## Features
 
-Everything runs **100% on-device** with a local Gemma model via
-[LiteRT-LM](https://developers.google.com/edge/litert-lm/android). No account, no
-cloud, no telemetry. Internet is needed **once**, to download the model.
-
-## How it works
-
-Android exposes `ACTION_PROCESS_TEXT`: apps that declare it show up in the
-text-selection menu of every other app (the same mechanism "Translate" or
-"Look up" use). KlarText registers such an activity, feeds the selected text
-into a local Gemma model with a task-specific prompt, and streams the answer
-into a small floating dialog. If the source app allows it, the result can even
-be written back into the original text field ("Replace").
+- Translate, fix grammar, explain, or rephrase selected text from any app.
+- Material You and Material 3 Expressive UI built with Jetpack Compose.
+- Model catalog with immediate downloads, progress, and `.litertlm` import.
+- Gemma 4 E4B GPU recommended for the Pixel 10 Pro with 16 GB RAM; E4B CPU and E2B variants are also available.
+- Optional Android digital-assistant integration with a Compose voice overlay.
+- Strict offline voice setup: Android 12+ on-device speech recognition and an offline TTS voice are required. KlarText does not fall back to network recognition or network TTS.
+- Screen capture and screen-context sharing are disabled for the assistant.
 
 ## Setup
 
-1. Build the APK (see below) or download it from the repo's
-   **Actions** tab (artifact `klartext-debug-apk`).
-2. Install the APK (allow "unknown sources" for your browser/file manager).
-3. Open KlarText once and download a model:
-   - Tap **Download model** and paste a direct link to a `.litertlm` file.
-   - Models are available on Hugging Face in the
-     [`litert-community`](https://huggingface.co/litert-community) org
-     (e.g. Gemma 3 1B IT for older phones, Gemma 4 E2B for 8 GB+ RAM devices).
-   - Or use **Import model file** if you downloaded a `.litertlm` manually.
-4. Done. Select text anywhere → **KlarText** → choose an action.
+1. Build or download the debug APK from the Actions artifact `klartext-debug-apk`.
+2. Install it and open KlarText.
+3. Tap a model to begin downloading it immediately. Keep KlarText open during the large download, or import a `.litertlm` file.
+4. Select text in another app and choose **KlarText**, or open **Settings** to change language and backend.
+5. For voice assistant use:
+   - Allow microphone access in KlarText.
+   - Tap **Set as digital assistant** and approve Android's role request.
+   - Confirm that Android reports on-device speech recognition and offline text-to-speech as available.
+   - Invoke Android's assistant gesture and tap the microphone.
+
+Android must provide an on-device recognition service and an offline TTS voice. If either is missing, install or enable the appropriate offline component in Android settings. KlarText will show an error rather than silently using a network service.
 
 ## Building
 
-With Android Studio: open the project and press Run.
-
-Without Android Studio, the included GitHub Actions workflow
-(`.github/workflows/android.yml`) builds the APK automatically on every push
-to `main` and uploads it as an artifact. You can also trigger it manually via
-**Actions → Build APK → Run workflow**.
-
-Command line (requires JDK 17 and Gradle 8.14.4+):
+Requirements: JDK 17, Gradle 9.6, Android SDK 37.1, and AGP 9.5.
 
 ```bash
 gradle assembleDebug
-# → app/build/outputs/apk/debug/app-debug.apk
+# app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## Tips
+The GitHub Actions workflow builds on pushes to `main`, pull requests, and manual dispatches, then uploads `klartext-debug-apk`.
 
-- **Backend**: Settings lets you switch CPU ↔ GPU. GPU is much faster on
-  supported devices; if the app crashes on model load, switch back to CPU.
-- **Model choice**: bigger = better quality but slower and more RAM. A 1B-4B
-  quantized Gemma is a good starting point.
-- **First popup after boot** takes a few seconds (model load); afterwards the
-  model stays in memory.
+## Privacy
 
-## Project structure
-
-```
-app/src/main/java/dev/marlschu/klartext/
-  ProcessTextActivity.kt   # the selection-menu popup
-  MainActivity.kt         # one-time model setup
-  SettingsActivity.kt     # language, backend, model deletion
-  LlmEngine.kt            # LiteRT-LM engine wrapper
-  ModelManager.kt         # download / import the .litertlm model
-  Prompts.kt              # prompt templates per action
-  Prefs.kt                # settings storage
-```
+Model files are downloaded once from Hugging Face. LLM inference runs locally with LiteRT-LM. Voice recognition uses Android's explicitly on-device recognizer, and spoken replies select only TTS voices that do not require a network connection. KlarText has no accounts, analytics, or cloud inference.
 
 ## License
 
-Apache 2.0; see [LICENSE](LICENSE). Gemma models are subject to Google's
-Gemma Terms of Use.
+Apache 2.0; see [LICENSE](LICENSE). Gemma models are subject to their respective model licenses.
