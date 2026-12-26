@@ -28,7 +28,7 @@ Android must provide an on-device recognition service and an offline TTS voice. 
 
 ## Building
 
-Requirements: JDK 17, Gradle 9.6, Android SDK 37, and AGP 9.5.
+Requirements: JDK 17, Gradle 9.6, Android SDK 37.1, and AGP 9.5.
 
 ```bash
 gradle assembleDebug

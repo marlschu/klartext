@@ -8,10 +8,6 @@ import android.service.voice.VoiceInteractionSessionService
 import android.view.View
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.ViewTreeLifecycleOwner
 
 class KlarTextVoiceInteractionSessionService : VoiceInteractionSessionService() {
     override fun onNewSession(args: Bundle): VoiceInteractionSession =
@@ -21,7 +17,6 @@ class KlarTextVoiceInteractionSessionService : VoiceInteractionSessionService() 
 class KlarTextVoiceInteractionSession(context: Context) : VoiceInteractionSession(context) {
 
     private val sessionContext = context
-    private val lifecycleOwner = SessionLifecycleOwner()
     private var controller: VoiceAssistantController? = null
     private var composeView: ComposeView? = null
 
@@ -32,9 +27,8 @@ class KlarTextVoiceInteractionSession(context: Context) : VoiceInteractionSessio
     override fun onCreateContentView(): View {
         val voiceController = VoiceAssistantController(sessionContext).also { controller = it }
         return ComposeView(sessionContext).also { view ->
-            ViewTreeLifecycleOwner.set(view, lifecycleOwner)
             view.setViewCompositionStrategy(
-                ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
+                ViewCompositionStrategy.DisposeOnDetachedFromWindow,
             )
             view.setContent {
                 VoiceAssistantScreen(
@@ -50,17 +44,11 @@ class KlarTextVoiceInteractionSession(context: Context) : VoiceInteractionSessio
                 )
             }
             composeView = view
-            lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
         }
-    }
-
-    override fun onShow(args: Bundle?, showFlags: Int) {
-        lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
     }
 
     override fun onHide() {
         controller?.stop()
-        lifecycleOwner.registry.currentState = Lifecycle.State.STARTED
     }
 
     override fun onBackPressed() {
@@ -68,15 +56,8 @@ class KlarTextVoiceInteractionSession(context: Context) : VoiceInteractionSessio
     }
 
     override fun onDestroy() {
-        lifecycleOwner.registry.currentState = Lifecycle.State.DESTROYED
         composeView?.disposeComposition()
         controller?.close()
         super.onDestroy()
     }
-}
-
-private class SessionLifecycleOwner : LifecycleOwner {
-    val registry = LifecycleRegistry(this)
-    override val lifecycle: Lifecycle
-        get() = registry
 }
