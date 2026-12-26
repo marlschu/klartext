@@ -50,7 +50,7 @@ object ModelManager {
                 if (read == 0L) throw IllegalStateException("Downloaded file is empty")
                 if (target.exists()) target.delete()
                 if (!tmp.renameTo(target)) {
-                    tmp.copyTo(target, 64 * 1024)
+                    tmp.copyTo(target, bufferSize = 64 * 1024)
                     tmp.delete()
                 }
                 onProgress(100)
