@@ -10,21 +10,17 @@ import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import java.io.File
 
-/**
- * Singleton wrapper around the LiteRT-LM engine running a local Gemma model.
- * The model is loaded once and kept in memory for fast popups.
- */
 object LlmEngine {
 
     private const val TAG = "LlmEngine"
 
     private var engine: Engine? = null
-    private var loadedPath: String? = null
+    private var loadedKey: String? = null
 
     val isLoaded: Boolean get() = engine != null
 
@@ -35,18 +31,18 @@ object LlmEngine {
     @Synchronized
     private fun ensureLoadedBlocking(ctx: Context) {
         val model = ModelManager.modelFile(ctx)
-        if (engine != null && loadedPath == model.absolutePath) return
         if (!model.exists()) {
             throw IllegalStateException("No model installed. Open KlarText to download one.")
         }
+        val backendName = Prefs.backend
+        val key = modelKey(model, backendName)
+        if (engine != null && loadedKey == key) return
 
         close()
-
-        val backend = when (Prefs.backend) {
+        val backend = when (backendName) {
             "GPU" -> Backend.GPU()
             else -> Backend.CPU()
         }
-
         val config = EngineConfig(
             modelPath = model.absolutePath,
             backend = backend,
@@ -54,26 +50,17 @@ object LlmEngine {
         )
         Log.i(TAG, "Loading model ${model.absolutePath} on $backend")
         engine = Engine(config).also { it.initialize() }
-        loadedPath = model.absolutePath
+        loadedKey = key
     }
 
-    /**
-     * Runs one prompt and streams partial results.
-     * Each call uses a fresh conversation so actions never bleed context.
-     * The conversation stays open until the flow completes or is cancelled.
-     */
     fun generate(prompt: String): Flow<String> = flow {
-        val engine = this@LlmEngine.engine
-            ?: throw IllegalStateException("Engine not loaded")
-
+        val currentEngine = engine ?: throw IllegalStateException("Engine not loaded")
         val config = ConversationConfig(
             samplerConfig = SamplerConfig(topK = 20, topP = 0.95, temperature = 0.3),
         )
-
-        val conversation = engine.createConversation(config)
+        val conversation = currentEngine.createConversation(config)
         try {
             conversation.sendMessageStream(prompt).collect { msg: Message ->
-                // The last message of a turn carries only finishReason, no content.
                 if (msg.finishReason == null) {
                     emit(msg.toString())
                 }
@@ -87,6 +74,9 @@ object LlmEngine {
     fun close() {
         engine?.close()
         engine = null
-        loadedPath = null
+        loadedKey = null
     }
+
+    private fun modelKey(model: File, backend: String): String =
+        "${model.absolutePath}:${model.lastModified()}:${model.length()}:$backend"
 }

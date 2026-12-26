@@ -1,144 +1,257 @@
 package dev.marlschu.klartext
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.Spinner
-import android.widget.TextView
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.launch
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-/**
- * The popup that opens from Android's text-selection menu ("KlarText").
- * Offers: Translate, Fix grammar & punctuation, Explain, Rephrase,
- * all running fully on-device via a local Gemma model.
- */
-class ProcessTextActivity : AppCompatActivity() {
+class ProcessTextActivity : ComponentActivity() {
 
-    private var selectedText: String = ""
-    private var readOnly: Boolean = false
-    private var resultText: String = ""
-    private var job: Job? = null
-
-    private lateinit var chips: LinearLayout
-    private lateinit var resultView: TextView
-    private lateinit var progress: TextView
-    private lateinit var copyBtn: Button
-    private lateinit var replaceBtn: Button
-    private lateinit var langSpinner: Spinner
-    private lateinit var inputPreview: TextView
-
-    private val languages = listOf(
-        "German", "English", "French", "Spanish", "Italian", "Portuguese",
-        "Dutch", "Polish", "Turkish", "Russian", "Arabic", "Hindi",
-        "Chinese", "Japanese", "Korean"
-    )
+    private val viewModel: ProcessTextViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_popup)
-
-        selectedText = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty()
-        readOnly = intent.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false)
-
-        chips = findViewById(R.id.chips)
-        resultView = findViewById(R.id.result)
-        progress = findViewById(R.id.progress)
-        copyBtn = findViewById(R.id.btnCopy)
-        replaceBtn = findViewById(R.id.btnReplace)
-        langSpinner = findViewById(R.id.langSpinner)
-        inputPreview = findViewById(R.id.inputPreview)
-
-        inputPreview.text = if (selectedText.length > 300) {
-            selectedText.take(300) + "…"
-        } else selectedText
-
-        langSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, languages)
-        langSpinner.setSelection(languages.indexOf(Prefs.targetLanguage).coerceAtLeast(0))
-        langSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                Prefs.targetLanguage = languages[pos]
+        enableEdgeToEdge()
+        val selectedText = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty()
+        val readOnly = intent.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, false)
+        setContent {
+            KlarTextTheme {
+                ProcessTextScreen(
+                    viewModel = viewModel,
+                    selectedText = selectedText,
+                    readOnly = readOnly,
+                    onCopy = { text ->
+                        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("KlarText", text))
+                        Toast.makeText(this, R.string.copied, Toast.LENGTH_SHORT).show()
+                    },
+                    onReplace = { text ->
+                        setResult(RESULT_OK, Intent().putExtra(Intent.EXTRA_PROCESS_TEXT, text))
+                        finish()
+                    },
+                    onOpenMain = {
+                        startActivity(Intent(this, MainActivity::class.java))
+                        finish()
+                    },
+                )
             }
-            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
         }
+    }
+}
 
-        if (selectedText.isBlank()) {
-            progress.text = getString(R.string.no_text)
-            progress.visibility = View.VISIBLE
-            chips.visibility = View.GONE
-            return
-        }
+@Composable
+fun ProcessTextScreen(
+    viewModel: ProcessTextViewModel,
+    selectedText: String,
+    readOnly: Boolean,
+    onCopy: (String) -> Unit,
+    onReplace: (String) -> Unit,
+    onOpenMain: () -> Unit,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val languages = remember {
+        listOf(
+            "German", "English", "French", "Spanish", "Italian", "Portuguese",
+            "Dutch", "Polish", "Turkish", "Russian", "Arabic", "Hindi",
+            "Chinese", "Japanese", "Korean",
+        )
+    }
+    var languageMenu by remember { mutableStateOf(false) }
 
-        if (!ModelManager.hasModel(this)) {
-            progress.text = getString(R.string.no_model_popup)
-            progress.visibility = View.VISIBLE
-            chips.visibility = View.GONE
-            return
-        }
-
-        findViewById<Button>(R.id.btnTranslate).setOnClickListener { run(Prompts.Action.TRANSLATE) }
-        findViewById<Button>(R.id.btnFix).setOnClickListener { run(Prompts.Action.FIX) }
-        findViewById<Button>(R.id.btnExplain).setOnClickListener { run(Prompts.Action.EXPLAIN) }
-        findViewById<Button>(R.id.btnRewrite).setOnClickListener { run(Prompts.Action.REWRITE) }
-
-        copyBtn.setOnClickListener {
-            val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("KlarText", resultText))
-            Toast.makeText(this, getString(R.string.copied), Toast.LENGTH_SHORT).show()
-        }
-        replaceBtn.setOnClickListener {
-            setResult(RESULT_OK, Intent().putExtra(Intent.EXTRA_PROCESS_TEXT, resultText))
-            finish()
-        }
-        replaceBtn.visibility = if (readOnly) View.GONE else View.VISIBLE
+    LaunchedEffect(selectedText, readOnly) {
+        viewModel.initialize(selectedText, readOnly)
     }
 
-    private fun run(action: Prompts.Action) {
-        job?.cancel()
-        val prompt = Prompts.prompt(action, selectedText, Prefs.targetLanguage)
-
-        resultView.text = ""
-        resultText = ""
-        progress.visibility = View.VISIBLE
-        progress.text = getString(R.string.loading)
-        setBusy(true)
-
-        job = lifecycleScope.launch {
-            try {
-                LlmEngine.ensureLoaded(this@ProcessTextActivity)
-                progress.text = getString(R.string.thinking)
-                LlmEngine.generate(prompt).collect { s ->
-                    resultText += s
-                    resultView.text = resultText
-                    findViewById<ScrollView>(R.id.resultScroll)?.scrollTo(0, Int.MAX_VALUE)
+    Scaffold(
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) },
+    ) { scaffoldPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(scaffoldPadding),
+            contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item {
+                Card {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = stringResource(R.string.selected_text),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = state.selectedText.ifBlank { stringResource(R.string.no_text) },
+                            maxLines = 8,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                onDone()
-            } catch (t: Throwable) {
-                progress.text = getString(R.string.error, t.message ?: "unknown")
-                setBusy(false)
             }
-        }
-    }
 
-    private fun onDone() {
-        progress.visibility = View.GONE
-        setBusy(false)
-        val hasResult = resultText.isNotBlank()
-        copyBtn.visibility = if (hasResult) View.VISIBLE else View.GONE
-        if (hasResult && !readOnly) replaceBtn.visibility = View.VISIBLE
-    }
+            if (!state.hasModel) {
+                item {
+                    Card {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(stringResource(R.string.no_model_popup))
+                            Spacer(Modifier.height(12.dp))
+                            Button(onClick = onOpenMain) {
+                                Text(stringResource(R.string.open_klartext))
+                            }
+                        }
+                    }
+                }
+            } else if (state.selectedText.isNotBlank()) {
+                item {
+                    Box {
+                        OutlinedButton(onClick = { languageMenu = true }) {
+                            Text("${stringResource(R.string.language)}: ${state.targetLanguage}")
+                        }
+                        DropdownMenu(
+                            expanded = languageMenu,
+                            onDismissRequest = { languageMenu = false },
+                        ) {
+                            languages.forEach { language ->
+                                DropdownMenuItem(
+                                    text = { Text(language) },
+                                    onClick = {
+                                        viewModel.setTargetLanguage(language)
+                                        languageMenu = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
 
-    private fun setBusy(busy: Boolean) {
-        for (i in 0 until chips.childCount) {
-            chips.getChildAt(i).isEnabled = !busy
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(Prompts.Action.entries) { action ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { viewModel.run(action) },
+                                enabled = !state.busy,
+                                label = { Text(action.label) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (state.busy) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            if (state.status == ProcessStatus.LOADING) stringResource(R.string.loading)
+                            else stringResource(R.string.thinking),
+                        )
+                    }
+                }
+            }
+
+            if (state.error != null) {
+                item {
+                    Card {
+                        Text(
+                            text = stringResource(R.string.error, state.error.orEmpty()),
+                            modifier = Modifier.padding(16.dp),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+
+            if (state.result.isNotBlank()) {
+                item {
+                    Card {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text(
+                                text = stringResource(R.string.result),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(state.result)
+                        }
+                    }
+                }
+
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { onCopy(state.result) },
+                            enabled = !state.busy,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.copy))
+                        }
+                        if (!state.readOnly) {
+                            Button(
+                                onClick = { onReplace(state.result) },
+                                enabled = !state.busy,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Filled.Edit, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.replace))
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

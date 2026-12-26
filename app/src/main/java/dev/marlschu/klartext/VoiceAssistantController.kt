@@ -1,0 +1,207 @@
+package dev.marlschu.klartext
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+enum class VoiceStatus {
+    IDLE,
+    LISTENING,
+    THINKING,
+    SPEAKING,
+    ERROR,
+}
+
+data class VoiceMessage(
+    val id: Long,
+    val text: String,
+    val isUser: Boolean,
+)
+
+data class VoiceUiState(
+    val messages: List<VoiceMessage> = emptyList(),
+    val partialText: String = "",
+    val status: VoiceStatus = VoiceStatus.IDLE,
+    val error: String? = null,
+    val apiSupported: Boolean = false,
+    val recognitionAvailable: Boolean = false,
+    val offlineTtsAvailable: Boolean = false,
+    val microphoneGranted: Boolean = false,
+    val hasModel: Boolean = false,
+)
+
+class VoiceAssistantController(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val recognizer = OnDeviceSpeechRecognizer(appContext)
+    private val tts = OfflineTts(appContext) { ready ->
+        _state.update { it.copy(offlineTtsAvailable = ready) }
+    }
+    private val _state = MutableStateFlow(
+        VoiceUiState(
+            apiSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+            recognitionAvailable = recognizer.isAvailable(),
+            microphoneGranted = ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.RECORD_AUDIO,
+            ) == PackageManager.PERMISSION_GRANTED,
+            hasModel = ModelManager.hasModel(appContext),
+        ),
+    )
+    val state = _state.asStateFlow()
+    private var generationJob: Job? = null
+    private var nextMessageId = 0L
+
+    fun toggleMicrophone() {
+        if (_state.value.status == VoiceStatus.LISTENING) {
+            recognizer.stopListening()
+            _state.update { it.copy(status = VoiceStatus.THINKING) }
+            return
+        }
+        generationJob?.cancel()
+        tts.stop()
+        recognizer.close()
+        startListening()
+    }
+
+    fun stop() {
+        generationJob?.cancel()
+        recognizer.close()
+        tts.stop()
+        LlmEngine.close()
+        _state.update { it.copy(status = VoiceStatus.IDLE, partialText = "") }
+    }
+
+    fun close() {
+        generationJob?.cancel()
+        recognizer.close()
+        tts.close()
+        LlmEngine.close()
+        scope.cancel()
+    }
+
+    private fun startListening() {
+        val state = _state.value
+        val error = when {
+            !state.hasModel -> appContext.getString(R.string.voice_no_model)
+            !state.apiSupported -> appContext.getString(R.string.voice_api)
+            !state.microphoneGranted -> appContext.getString(R.string.voice_no_mic)
+            !state.recognitionAvailable -> appContext.getString(R.string.voice_no_recognition)
+            Prefs.voiceReplies && !state.offlineTtsAvailable -> appContext.getString(R.string.voice_no_tts)
+            else -> null
+        }
+        if (error != null) {
+            _state.update { it.copy(status = VoiceStatus.ERROR, error = error) }
+            return
+        }
+
+        _state.update {
+            it.copy(
+                status = VoiceStatus.LISTENING,
+                error = null,
+                partialText = "",
+            )
+        }
+        recognizer.start(
+            locale = Locale.getDefault(),
+            onPartial = { text ->
+                if (_state.value.status == VoiceStatus.LISTENING) {
+                    _state.update { it.copy(partialText = text) }
+                }
+            },
+            onResult = { text -> handleUserText(text) },
+            onError = { message ->
+                generationJob?.cancel()
+                _state.update {
+                    it.copy(
+                        status = VoiceStatus.ERROR,
+                        error = message,
+                        partialText = "",
+                    )
+                }
+            },
+            onEndpoint = {
+                if (_state.value.status == VoiceStatus.LISTENING) {
+                    _state.update { it.copy(status = VoiceStatus.THINKING) }
+                }
+            },
+        )
+    }
+
+    private fun handleUserText(text: String) {
+        val userMessage = VoiceMessage(++nextMessageId, text, isUser = true)
+        _state.update {
+            it.copy(
+                messages = it.messages + userMessage,
+                partialText = "",
+                status = VoiceStatus.THINKING,
+                error = null,
+            )
+        }
+        generationJob = scope.launch {
+            try {
+                LlmEngine.ensureLoaded(appContext)
+                val prompt = VoicePrompt.build(_state.value.messages)
+                val assistantId = ++nextMessageId
+                _state.update {
+                    it.copy(messages = it.messages + VoiceMessage(assistantId, "", isUser = false))
+                }
+                LlmEngine.generate(prompt).collect { token ->
+                    appendToMessage(assistantId, token)
+                }
+                val response = _state.value.messages
+                    .firstOrNull { it.id == assistantId }
+                    ?.text
+                    .orEmpty()
+                    .trim()
+                if (response.isNotEmpty() && Prefs.voiceReplies) {
+                    _state.update { it.copy(status = VoiceStatus.SPEAKING) }
+                    tts.speak(response) {
+                        _state.update { current ->
+                            if (current.status == VoiceStatus.SPEAKING) {
+                                current.copy(status = VoiceStatus.IDLE)
+                            } else {
+                                current
+                            }
+                        }
+                    }
+                } else {
+                    _state.update { it.copy(status = VoiceStatus.IDLE) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                _state.update {
+                    it.copy(
+                        status = VoiceStatus.ERROR,
+                        error = t.message ?: "unknown error",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun appendToMessage(id: Long, token: String) {
+        _state.update { current ->
+            current.copy(
+                messages = current.messages.map { message ->
+                    if (message.id == id) message.copy(text = message.text + token) else message
+                },
+            )
+        }
+    }
+}
