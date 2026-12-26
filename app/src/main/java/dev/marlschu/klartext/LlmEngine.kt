@@ -62,14 +62,16 @@ object LlmEngine {
             ?: throw IllegalStateException("Engine not loaded")
 
         val config = ConversationConfig(
-            systemInstruction = null,
-            samplerConfig = SamplerConfig(topK = 20, topP = 0.95f, temperature = 0.3f),
+            samplerConfig = SamplerConfig(topK = 20, topP = 0.95, temperature = 0.3),
         )
 
         val conversation = engine.createConversation(config)
         try {
-            conversation.sendMessageAsync(prompt).collect { msg: Message ->
-                emit(msg.toString())
+            conversation.sendMessageStream(prompt).collect { msg: Message ->
+                // The last message of a turn carries only finishReason, no content.
+                if (msg.finishReason == null) {
+                    emit(msg.toString())
+                }
             }
         } finally {
             conversation.close()
