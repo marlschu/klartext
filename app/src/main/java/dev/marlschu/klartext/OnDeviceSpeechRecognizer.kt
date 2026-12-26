@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.core.content.ContextCompat
 import java.util.Locale
 
@@ -16,6 +17,7 @@ class OnDeviceSpeechRecognizer(private val context: Context) {
 
     private var recognizer: SpeechRecognizer? = null
 
+    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
     fun isAvailable(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
