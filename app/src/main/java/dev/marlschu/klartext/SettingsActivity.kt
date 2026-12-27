@@ -360,10 +360,9 @@ fun SettingsScreen(
                     option = option,
                     installed = state.installedSttModelIds.contains(option.id),
                     selected = state.selectedSttModelId == option.id,
-                    downloading = state.downloadingVoiceModelId == option.id,
-                    progress = state.voiceDownloadProgress,
-                    enabled = state.downloadingModelId == null &&
-                        state.downloadingVoiceModelId == null && !state.importing,
+                    downloading = state.downloadProgress.containsKey(option.id),
+                    progress = state.downloadProgress[option.id] ?: 0,
+                    enabled = !state.downloadProgress.containsKey(option.id),
                     onSelect = { viewModel.selectVoiceModel(option) },
                 )
             }
@@ -380,10 +379,9 @@ fun SettingsScreen(
                     option = option,
                     installed = state.installedTtsModelIds.contains(option.id),
                     selected = state.selectedTtsModelId == option.id,
-                    downloading = state.downloadingVoiceModelId == option.id,
-                    progress = state.voiceDownloadProgress,
-                    enabled = state.downloadingModelId == null &&
-                        state.downloadingVoiceModelId == null && !state.importing,
+                    downloading = state.downloadProgress.containsKey(option.id),
+                    progress = state.downloadProgress[option.id] ?: 0,
+                    enabled = !state.downloadProgress.containsKey(option.id),
                     onSelect = { viewModel.selectVoiceModel(option) },
                 )
             }
@@ -400,6 +398,8 @@ fun SettingsScreen(
             item {
                 Button(
                     onClick = { confirmDelete = true },
+                    enabled = state.hasModel &&
+                        !state.downloadProgress.containsKey(state.selectedModelId),
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
@@ -418,7 +418,11 @@ fun SettingsScreen(
             title = { BrandText(stringResource(R.string.delete_model)) },
             text = { BrandText(stringResource(R.string.delete_model_confirmation)) },
             confirmButton = {
-                TextButton(onClick = onDeleteModel) {
+                TextButton(
+                    onClick = onDeleteModel,
+                    enabled = state.hasModel &&
+                        !state.downloadProgress.containsKey(state.selectedModelId),
+                ) {
                     BrandText(stringResource(R.string.delete))
                 }
             },

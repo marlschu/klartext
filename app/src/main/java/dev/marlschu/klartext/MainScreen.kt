@@ -33,10 +33,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,15 +54,21 @@ fun MainScreen(
     onSettings: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
                 title = { BrandText(stringResource(R.string.app_name)) },
                 actions = {
                     IconButton(onClick = onSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings))
+                        Icon(
+                            Icons.Filled.Settings,
+                            contentDescription = stringResource(R.string.settings),
+                        )
                     }
                 },
+                scrollBehavior = scrollBehavior,
             )
         },
     ) { scaffoldPadding ->
@@ -102,7 +110,7 @@ fun MainScreen(
                     Card {
                         Column(modifier = Modifier.padding(16.dp)) {
                             BrandText(state.message.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-                            if (state.testing || state.importing || state.downloadingVoiceModelId != null) {
+                            if (state.testing || state.downloadProgress.isNotEmpty()) {
                                 Spacer(Modifier.height(12.dp))
                                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             }
@@ -137,8 +145,7 @@ fun MainScreen(
             item {
                 OutlinedButton(
                     onClick = onImport,
-                    enabled = state.downloadingModelId == null &&
-                        state.downloadingVoiceModelId == null && !state.importing,
+                    enabled = !state.importing,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     if (state.importing) {
@@ -160,8 +167,8 @@ fun MainScreen(
             item {
                 Button(
                     onClick = viewModel::testModel,
-                    enabled = state.hasModel && !state.testing && state.downloadingModelId == null &&
-                        state.downloadingVoiceModelId == null,
+                    enabled = state.hasModel && !state.testing &&
+                        !state.downloadProgress.containsKey(state.selectedModelId),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     BrandText(
@@ -195,10 +202,9 @@ fun MainScreen(
                     option = option,
                     installed = state.installedSttModelIds.contains(option.id),
                     selected = state.selectedSttModelId == option.id,
-                    downloading = state.downloadingVoiceModelId == option.id,
-                    progress = state.voiceDownloadProgress,
-                    enabled = state.downloadingModelId == null &&
-                        state.downloadingVoiceModelId == null && !state.importing,
+                    downloading = state.downloadProgress.containsKey(option.id),
+                    progress = state.downloadProgress[option.id] ?: 0,
+                    enabled = !state.downloadProgress.containsKey(option.id),
                     onSelect = { viewModel.selectVoiceModel(option) },
                 )
             }
@@ -215,10 +221,9 @@ fun MainScreen(
                     option = option,
                     installed = state.installedTtsModelIds.contains(option.id),
                     selected = state.selectedTtsModelId == option.id,
-                    downloading = state.downloadingVoiceModelId == option.id,
-                    progress = state.voiceDownloadProgress,
-                    enabled = state.downloadingModelId == null &&
-                        state.downloadingVoiceModelId == null && !state.importing,
+                    downloading = state.downloadProgress.containsKey(option.id),
+                    progress = state.downloadProgress[option.id] ?: 0,
+                    enabled = !state.downloadProgress.containsKey(option.id),
                     onSelect = { viewModel.selectVoiceModel(option) },
                 )
             }
@@ -262,8 +267,10 @@ private fun ModelCard(
     state: MainUiState,
     onSelect: () -> Unit,
 ) {
-    val installed = state.hasModel && state.installedModelId == option.id
-    val downloading = state.downloadingModelId == option.id
+    val installed = state.installedModelIds.contains(option.id)
+    val selected = installed && state.selectedModelId == option.id
+    val downloading = state.downloadProgress.containsKey(option.id)
+    val progress = state.downloadProgress[option.id] ?: 0
     Card {
         Column(modifier = Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -273,10 +280,14 @@ private fun ModelCard(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
-                if (option.recommended) {
-                    AssistChip(onClick = {}, label = { BrandText(stringResource(R.string.recommended)) })
-                } else if (installed) {
-                    AssistChip(onClick = {}, label = { BrandText(stringResource(R.string.installed)) })
+                val statusLabel = when {
+                    selected -> stringResource(R.string.selected)
+                    installed -> stringResource(R.string.installed)
+                    option.recommended -> stringResource(R.string.recommended)
+                    else -> null
+                }
+                if (statusLabel != null) {
+                    AssistChip(onClick = {}, label = { BrandText(statusLabel) })
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -293,11 +304,11 @@ private fun ModelCard(
             if (downloading) {
                 Spacer(Modifier.height(12.dp))
                 LinearProgressIndicator(
-                    progress = { state.downloadProgress / 100f },
+                    progress = { progress / 100f },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 BrandText(
-                    text = "${state.downloadProgress}%",
+                    text = "$progress%",
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(top = 4.dp),
                 )
@@ -305,8 +316,7 @@ private fun ModelCard(
             Spacer(Modifier.height(12.dp))
             Button(
                 onClick = onSelect,
-                enabled = state.downloadingModelId == null &&
-                    state.downloadingVoiceModelId == null && !state.importing,
+                enabled = !downloading,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(
@@ -317,7 +327,8 @@ private fun ModelCard(
                 BrandText(
                     when {
                         downloading -> stringResource(R.string.downloading)
-                        installed -> stringResource(R.string.installed)
+                        selected -> stringResource(R.string.selected)
+                        installed -> stringResource(R.string.use_model)
                         else -> stringResource(R.string.download)
                     },
                 )

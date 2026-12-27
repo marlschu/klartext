@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -16,15 +15,13 @@ data class MainUiState(
     val sttModels: List<VoiceModelOption> = VoiceModelCatalog.sttModels,
     val ttsModels: List<VoiceModelOption> = VoiceModelCatalog.ttsModels,
     val hasModel: Boolean = false,
-    val installedModelId: String? = null,
+    val installedModelIds: Set<String> = emptySet(),
+    val selectedModelId: String = Prefs.selectedModelId,
     val installedSttModelIds: Set<String> = emptySet(),
     val installedTtsModelIds: Set<String> = emptySet(),
     val selectedSttModelId: String = Prefs.selectedSttModelId,
     val selectedTtsModelId: String = Prefs.selectedTtsModelId,
-    val downloadingModelId: String? = null,
-    val downloadingVoiceModelId: String? = null,
-    val downloadProgress: Int = 0,
-    val voiceDownloadProgress: Int = 0,
+    val downloadProgress: Map<String, Int> = emptyMap(),
     val importing: Boolean = false,
     val testing: Boolean = false,
     val testResult: String? = null,
@@ -35,15 +32,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState = _uiState.asStateFlow()
-    private var downloadJob: Job? = null
-    private var voiceDownloadJob: Job? = null
+    private var lastDownloadRevision = -1L
 
     init {
         refresh()
+        viewModelScope.launch {
+            DownloadCenter.state.collect { download ->
+                _uiState.update { current ->
+                    current.copy(
+                        downloadProgress = download.progress,
+                        importing = download.progress.containsKey(ModelManager.IMPORTED_MODEL_ID),
+                        message = download.message ?: current.message,
+                    )
+                }
+                if (download.revision != lastDownloadRevision) {
+                    lastDownloadRevision = download.revision
+                    refresh()
+                }
+            }
+        }
     }
 
     fun refresh() {
         val hasModel = ModelManager.hasModel(app)
+        val installedModels = ModelCatalog.models
+            .filter { ModelManager.isInstalled(app, it) }
+            .mapTo(mutableSetOf()) { it.id }
+        if (ModelManager.isImportedInstalled(app)) {
+            installedModels.add(ModelManager.IMPORTED_MODEL_ID)
+        }
         val installedStt = VoiceModelCatalog.sttModels
             .filter { VoiceModelManager.isInstalled(app, it) }
             .mapTo(mutableSetOf()) { it.id }
@@ -53,11 +70,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 hasModel = hasModel,
-                installedModelId = if (hasModel) {
-                    Prefs.selectedModelId.takeIf { id -> id.isNotBlank() }
-                } else {
-                    null
-                },
+                installedModelIds = installedModels,
+                selectedModelId = Prefs.selectedModelId,
                 installedSttModelIds = installedStt,
                 installedTtsModelIds = installedTts,
                 selectedSttModelId = Prefs.selectedSttModelId,
@@ -67,137 +81,92 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectModel(option: ModelOption) {
-        val state = _uiState.value
-        if (state.downloadingModelId != null || state.downloadingVoiceModelId != null || state.importing) {
+        if (_uiState.value.downloadProgress.containsKey(option.id)) return
+        if (ModelManager.isInstalled(app, option)) {
+            selectLlm(option)
             return
         }
-        if (state.hasModel && state.installedModelId == option.id) {
-            Prefs.backend = option.backend
-            LlmEngine.close()
-            _uiState.update { it.copy(message = "${option.name} selected") }
-            return
-        }
-        downloadJob = viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    downloadingModelId = option.id,
-                    downloadProgress = 0,
-                    testResult = null,
-                    message = "Downloading ${option.name}. Keep klartext. open until it finishes.",
-                )
-            }
-            try {
-                LlmEngine.close()
-                ModelManager.download(app, option) { progress ->
-                    _uiState.update { current -> current.copy(downloadProgress = progress) }
-                }
-                Prefs.selectedModelId = option.id
-                Prefs.backend = option.backend
-                Prefs.modelUrl = option.url
-                refresh()
-                _uiState.update {
-                    it.copy(message = "${option.name} is ready for offline use.")
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                _uiState.update {
-                    it.copy(message = "Download failed: ${t.message ?: "unknown error"}")
-                }
-                refresh()
-            } finally {
-                _uiState.update { it.copy(downloadingModelId = null) }
-            }
-        }
+        val initialSelection = Prefs.selectedModelId
+        DownloadCenter.start(
+            id = option.id,
+            name = option.name,
+            onSuccess = {
+                if (Prefs.selectedModelId == initialSelection) selectLlm(option)
+            },
+            operation = { progress -> ModelManager.download(app, option, progress) },
+        )
+    }
+
+    private fun selectLlm(option: ModelOption) {
+        Prefs.selectedModelId = option.id
+        Prefs.backend = option.backend
+        Prefs.modelUrl = option.url
+        LlmEngine.close()
+        refresh()
+        _uiState.update { it.copy(message = "${option.name} selected") }
     }
 
     fun selectVoiceModel(option: VoiceModelOption) {
-        val state = _uiState.value
-        if (state.downloadingModelId != null || state.downloadingVoiceModelId != null || state.importing) {
-            return
-        }
-        val installed = when (option.engine) {
-            VoiceModelEngine.STT -> state.installedSttModelIds.contains(option.id)
-            VoiceModelEngine.TTS -> state.installedTtsModelIds.contains(option.id)
-        }
-        if (installed) {
+        if (_uiState.value.downloadProgress.containsKey(option.id)) return
+        if (VoiceModelManager.isInstalled(app, option)) {
             VoiceModelManager.select(option)
-            _uiState.update {
-                when (option.engine) {
-                    VoiceModelEngine.STT -> it.copy(
-                        selectedSttModelId = option.id,
-                        message = "${option.name} selected for speech recognition",
-                    )
-                    VoiceModelEngine.TTS -> it.copy(
-                        selectedTtsModelId = option.id,
-                        message = "${option.name} selected for spoken replies",
-                    )
-                }
-            }
-            return
-        }
-
-        voiceDownloadJob = viewModelScope.launch {
+            refresh()
             _uiState.update {
                 it.copy(
-                    downloadingVoiceModelId = option.id,
-                    voiceDownloadProgress = 0,
-                    message = "Downloading ${option.name}. Keep klartext. open until it finishes.",
+                    message = when (option.engine) {
+                        VoiceModelEngine.STT -> "${option.name} selected for speech recognition"
+                        VoiceModelEngine.TTS -> "${option.name} selected for spoken replies"
+                    },
                 )
             }
-            try {
-                VoiceModelManager.download(app, option) { progress ->
-                    _uiState.update { current -> current.copy(voiceDownloadProgress = progress) }
-                }
-                VoiceModelManager.select(option)
-                refresh()
-                _uiState.update {
-                    it.copy(message = "${option.name} is ready for offline use.")
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                _uiState.update {
-                    it.copy(message = "Voice model download failed: ${t.message ?: "unknown error"}")
-                }
-                refresh()
-            } finally {
-                _uiState.update { it.copy(downloadingVoiceModelId = null) }
-            }
+            return
         }
+        val initialSelection = when (option.engine) {
+            VoiceModelEngine.STT -> Prefs.selectedSttModelId
+            VoiceModelEngine.TTS -> Prefs.selectedTtsModelId
+        }
+        DownloadCenter.start(
+            id = option.id,
+            name = option.name,
+            onSuccess = {
+                val currentSelection = when (option.engine) {
+                    VoiceModelEngine.STT -> Prefs.selectedSttModelId
+                    VoiceModelEngine.TTS -> Prefs.selectedTtsModelId
+                }
+                if (currentSelection == initialSelection) VoiceModelManager.select(option)
+            },
+            operation = { progress -> VoiceModelManager.download(app, option, progress) },
+        )
     }
 
     fun deleteVoiceModel(option: VoiceModelOption) {
+        if (_uiState.value.downloadProgress.containsKey(option.id)) return
         VoiceModelManager.delete(app, option)
         refresh()
     }
 
     fun importModel(uri: Uri) {
-        val state = _uiState.value
-        if (state.downloadingModelId != null || state.downloadingVoiceModelId != null || state.importing) {
-            return
-        }
-        viewModelScope.launch {
-            _uiState.update { it.copy(importing = true, message = "Importing model…", testResult = null) }
-            try {
-                LlmEngine.close()
-                ModelManager.import(app, uri)
-                refresh()
-                _uiState.update { it.copy(message = "Model imported. klartext. is ready offline.") }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (t: Throwable) {
-                _uiState.update { it.copy(message = "Import failed: ${t.message ?: "unknown error"}") }
-            } finally {
-                _uiState.update { it.copy(importing = false) }
-            }
-        }
+        if (_uiState.value.importing) return
+        val initialSelection = Prefs.selectedModelId
+        DownloadCenter.start(
+            id = ModelManager.IMPORTED_MODEL_ID,
+            name = "model",
+            operationName = "Import",
+            onSuccess = {
+                if (Prefs.selectedModelId == initialSelection) {
+                    Prefs.selectedModelId = ModelManager.IMPORTED_MODEL_ID
+                    Prefs.modelUrl = ""
+                    LlmEngine.close()
+                }
+            },
+            operation = { ModelManager.import(app, uri) },
+        )
     }
 
     fun testModel() {
         val state = _uiState.value
-        if (!state.hasModel || state.testing || state.downloadingModelId != null ||
-            state.downloadingVoiceModelId != null
+        if (!state.hasModel || state.testing ||
+            state.downloadProgress.containsKey(state.selectedModelId)
         ) {
             return
         }
@@ -219,11 +188,5 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(testing = false) }
             }
         }
-    }
-
-    override fun onCleared() {
-        downloadJob?.cancel()
-        voiceDownloadJob?.cancel()
-        super.onCleared()
     }
 }

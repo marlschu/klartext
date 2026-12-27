@@ -7,7 +7,7 @@
     <string name="on_device">On-device</string>
     <string name="no_cloud">No cloud</string>
     <string name="models_title">Choose a model</string>
-    <string name="models_subtitle">Tap a model to start its download immediately.</string>
+    <string name="models_subtitle">Tap any models to download them simultaneously with independent progress.</string>
     <string name="stt_models_title">Speech-to-text models</string>
     <string name="stt_models_subtitle">Choose a local Whisper tier for voice dictation.</string>
     <string name="tts_models_title">Text-to-speech models</string>
@@ -24,7 +24,7 @@
     <string name="testing">Testing…</string>
     <string name="assistant_title">Digital assistant</string>
     <string name="assistant_description">Use klartext. with the Android assistant gesture. Speech recognition and spoken replies use offline services only.</string>
-    <string name="assistant_enabled">Digital assistant enabled</string>
+    <string name="assistant_enabled">Digital assistant settings</string>
     <string name="setup_assistant">Set as digital assistant</string>
     <string name="assistant_settings">Assistant settings</string>
     <string name="microphone_granted">Microphone granted</string>
@@ -60,7 +60,7 @@
     <string name="voice_speed_value">Speed: %1$.1f×</string>
     <string name="tts_language_note">Kokoro packages support English and Chinese. Other languages use an installed offline Android voice when available; network voices are never used.</string>
     <string name="delete_model">Delete model</string>
-    <string name="delete_model_confirmation">Delete the downloaded model?</string>
+    <string name="delete_model_confirmation">Delete the selected model? Other downloaded models stay installed.</string>
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
     <string name="translate">Translate</string>

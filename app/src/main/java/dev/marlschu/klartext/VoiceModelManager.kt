@@ -8,14 +8,11 @@ import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 object VoiceModelManager {
 
     private const val ROOT_DIRECTORY = "voice_models"
-    private val downloadMutex = Mutex()
 
     fun modelDir(context: Context, option: VoiceModelOption): File =
         File(File(context.filesDir, ROOT_DIRECTORY), option.id)
@@ -52,30 +49,28 @@ object VoiceModelManager {
         option: VoiceModelOption,
         onProgress: (Int) -> Unit,
     ): File = withContext(Dispatchers.IO) {
-        downloadMutex.withLock {
-            val directory = modelDir(context, option)
-            if (!directory.isDirectory && !directory.mkdirs()) {
-                throw IOException("Could not create the voice model directory")
-            }
-            option.files.forEachIndexed { index, remoteFile ->
-                currentCoroutineContext().ensureActive()
-                val target = modelFile(context, option, remoteFile.path)
-                if (target.isFile && target.length() > 0L) {
-                    onProgress(((index + 1) * 100) / option.files.size)
-                    return@forEachIndexed
-                }
-                downloadFile(remoteFile.url, target) { fileProgress ->
-                    val progress = (index * 100 + fileProgress) / option.files.size
-                    onProgress(progress.coerceIn(0, 100))
-                }
-            }
-            currentCoroutineContext().ensureActive()
-            if (!isInstalled(context, option)) {
-                throw IOException("The voice model download is incomplete")
-            }
-            onProgress(100)
-            directory
+        val directory = modelDir(context, option)
+        if (!directory.isDirectory && !directory.mkdirs()) {
+            throw IOException("Could not create the voice model directory")
         }
+        option.files.forEachIndexed { index, remoteFile ->
+            currentCoroutineContext().ensureActive()
+            val target = modelFile(context, option, remoteFile.path)
+            if (target.isFile && target.length() > 0L) {
+                onProgress(((index + 1) * 100) / option.files.size)
+                return@forEachIndexed
+            }
+            downloadFile(remoteFile.url, target) { fileProgress ->
+                val progress = (index * 100 + fileProgress) / option.files.size
+                onProgress(progress.coerceIn(0, 100))
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        if (!isInstalled(context, option)) {
+            throw IOException("The voice model download is incomplete")
+        }
+        onProgress(100)
+        directory
     }
 
     fun delete(context: Context, option: VoiceModelOption) {

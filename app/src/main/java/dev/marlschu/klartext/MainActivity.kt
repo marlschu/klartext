@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
                     onGrantMicrophone = {
                         microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
                     },
-                    onAssistant = { AssistantRole.request(this, assistantRole) },
+                    onAssistant = { AssistantRole.request(assistantRole) },
                     onSettings = {
                         startActivity(Intent(this, SettingsActivity::class.java))
                     },

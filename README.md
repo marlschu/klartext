@@ -25,10 +25,10 @@ Downloads are approximate and include the runtime files, voices, tokens, and lex
 ## Setup
 
 1. Install the debug APK from the GitHub Actions artifact named `klartext-debug-apk`.
-2. Open KlarText and tap an LLM to download it. Keep the app open during the download, or import a `.litertlm` file.
+2. Open KlarText and tap one or more LLMs, STT models, or TTS models to download them simultaneously with independent progress. Each LLM is stored separately and can be selected later. Keep the app open during large downloads, or import a `.litertlm` file.
 3. For voice features, download and select one speech-to-text model and one text-to-speech model, then grant microphone access.
 4. Select text in another app and choose **klartext.**, or open the main app to test the local model.
-5. To use the assistant gesture, tap **Set as digital assistant**, approve Android's role request, invoke the gesture, tap the microphone, speak, and tap stop when finished.
+5. To use the assistant gesture, tap **Set as digital assistant**, choose KlarText in Android's digital-assistant settings, invoke the gesture, tap the microphone, speak, and tap stop when finished.
 
 The digital-assistant role requires Android 10 or newer. Material You dynamic colors require Android 12 or newer. If a required offline model or voice is unavailable, KlarText shows an error instead of silently using a cloud service.
 
