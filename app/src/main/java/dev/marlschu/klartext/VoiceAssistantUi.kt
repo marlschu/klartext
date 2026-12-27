@@ -17,29 +17,35 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -52,6 +58,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -61,8 +69,21 @@ fun VoiceAssistantScreen(
     onOpenSetup: () -> Unit,
 ) {
     val state by controller.state.collectAsState()
+    val listState = rememberLazyListState()
     var visible by remember { mutableStateOf(false) }
+    var prompt by remember { mutableStateOf("") }
+    val submitPrompt: () -> Unit = {
+        if (prompt.isNotBlank() && state.status != VoiceStatus.THINKING) {
+            controller.sendMessage(prompt)
+            prompt = ""
+        }
+    }
     LaunchedEffect(Unit) { visible = true }
+    LaunchedEffect(state.messages.size) {
+        if (state.messages.isNotEmpty()) {
+            listState.animateScrollToItem(state.messages.lastIndex)
+        }
+    }
 
     KlarTextTheme {
         Box(
@@ -87,6 +108,7 @@ fun VoiceAssistantScreen(
                 Surface(
                     modifier = Modifier
                         .fillMaxSize()
+                        .imePadding()
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -127,6 +149,22 @@ fun VoiceAssistantScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                            IconButton(onClick = onOpenSetup) {
+                                Icon(
+                                    Icons.Filled.Settings,
+                                    contentDescription = stringResource(R.string.voice_open_setup),
+                                )
+                            }
+                            IconButton(onClick = controller::toggleVoiceReplies) {
+                                Icon(
+                                    if (state.voiceReplies) Icons.Filled.VolumeUp
+                                    else Icons.Filled.VolumeOff,
+                                    contentDescription = stringResource(
+                                        if (state.voiceReplies) R.string.voice_mute
+                                        else R.string.voice_unmute
+                                    ),
+                                )
+                            }
                             IconButton(onClick = onClose) {
                                 Icon(
                                     Icons.Filled.Close,
@@ -159,6 +197,7 @@ fun VoiceAssistantScreen(
                             }
                         } else {
                             LazyColumn(
+                                state = listState,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth(),
@@ -177,6 +216,7 @@ fun VoiceAssistantScreen(
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
 
@@ -188,23 +228,42 @@ fun VoiceAssistantScreen(
                             -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             else -> Unit
                         }
-                        Spacer(Modifier.height(8.dp))
-                        BrandText(
-                            text = when (state.status) {
-                                VoiceStatus.IDLE -> stringResource(R.string.voice_idle)
-                                VoiceStatus.LISTENING -> stringResource(R.string.voice_listening)
-                                VoiceStatus.THINKING -> stringResource(R.string.voice_thinking)
-                                VoiceStatus.SPEAKING -> stringResource(R.string.voice_speaking)
-                                VoiceStatus.ERROR -> state.error.orEmpty()
-                            },
-                            color = if (state.status == VoiceStatus.ERROR) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            maxLines = 2,
-                        )
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            BrandText(
+                                text = when (state.status) {
+                                    VoiceStatus.IDLE -> stringResource(R.string.voice_idle)
+                                    VoiceStatus.LISTENING -> stringResource(R.string.voice_listening)
+                                    VoiceStatus.THINKING -> stringResource(R.string.voice_thinking)
+                                    VoiceStatus.SPEAKING -> stringResource(R.string.voice_speaking)
+                                    VoiceStatus.ERROR -> state.error.orEmpty()
+                                },
+                                color = if (state.status == VoiceStatus.ERROR) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            FilterChip(
+                                selected = state.thinkingEnabled,
+                                onClick = controller::toggleThinking,
+                                enabled = state.status != VoiceStatus.THINKING,
+                                label = {
+                                    BrandText(
+                                        stringResource(
+                                            if (state.thinkingEnabled) R.string.thinking_on
+                                            else R.string.thinking_off
+                                        ),
+                                    )
+                                },
+                            )
+                        }
 
                         if (state.status == VoiceStatus.ERROR) {
                             TextButton(onClick = onOpenSetup) {
@@ -220,62 +279,80 @@ fun VoiceAssistantScreen(
                         }
 
                         Spacer(Modifier.height(8.dp))
-                        Row(
+                        TextField(
+                            value = prompt,
+                            onValueChange = { prompt = it },
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = onOpenSetup,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                BrandText(stringResource(R.string.open_klartext))
-                            }
-                            OutlinedButton(
-                                onClick = controller::toggleVoiceReplies,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(
-                                    if (state.voiceReplies) Icons.Filled.VolumeUp
-                                    else Icons.Filled.VolumeOff,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
+                            placeholder = {
                                 BrandText(
-                                    stringResource(
-                                        if (state.voiceReplies) R.string.voice_mute
-                                        else R.string.voice_unmute
-                                    ),
+                                    stringResource(R.string.voice_prompt_hint),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                            }
-                        }
-
-                        Spacer(Modifier.height(8.dp))
-                        FloatingActionButton(
-                            onClick = controller::toggleMicrophone,
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .size(60.dp),
-                            containerColor = if (state.status == VoiceStatus.LISTENING) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.primary
                             },
-                        ) {
-                            if (state.status == VoiceStatus.THINKING) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(26.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                            } else {
-                                Icon(
-                                    if (state.status == VoiceStatus.LISTENING) Icons.Filled.Stop
-                                    else Icons.Filled.Mic,
-                                    contentDescription = stringResource(R.string.voice_listening),
-                                    modifier = Modifier.size(28.dp),
-                                )
-                            }
-                        }
+                            leadingIcon = {
+                                IconButton(
+                                    onClick = controller::toggleMicrophone,
+                                    enabled = state.status != VoiceStatus.THINKING,
+                                ) {
+                                    Icon(
+                                        if (state.status == VoiceStatus.LISTENING) {
+                                            Icons.Filled.Stop
+                                        } else {
+                                            Icons.Filled.Mic
+                                        },
+                                        contentDescription = stringResource(
+                                            if (state.status == VoiceStatus.LISTENING) {
+                                                R.string.stop_listening
+                                            } else {
+                                                R.string.voice_microphone
+                                            }
+                                        ),
+                                    )
+                                }
+                            },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = {
+                                        if (state.status == VoiceStatus.THINKING) {
+                                            controller.stop()
+                                        } else {
+                                            submitPrompt()
+                                        }
+                                    },
+                                    enabled = state.status == VoiceStatus.THINKING || prompt.isNotBlank(),
+                                ) {
+                                    Icon(
+                                        if (state.status == VoiceStatus.THINKING) {
+                                            Icons.Filled.Stop
+                                        } else {
+                                            Icons.Filled.Send
+                                        },
+                                        contentDescription = stringResource(
+                                            if (state.status == VoiceStatus.THINKING) {
+                                                R.string.stop_generation
+                                            } else {
+                                                R.string.send
+                                            }
+                                        ),
+                                    )
+                                }
+                            },
+                            singleLine = true,
+                            shape = CircleShape,
+                            textStyle = MaterialTheme.typography.bodyLarge,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(onSend = { submitPrompt() }),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                                disabledIndicatorColor = Color.Transparent,
+                            ),
+                        )
                     }
                 }
             }

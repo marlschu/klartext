@@ -166,13 +166,17 @@ fun MainScreen(
 
             item {
                 Button(
-                    onClick = viewModel::testModel,
-                    enabled = state.hasModel && !state.testing &&
-                        !state.downloadProgress.containsKey(state.selectedModelId),
+                    onClick = {
+                        if (state.testing) viewModel.stopGeneration() else viewModel.testModel()
+                    },
+                    enabled = state.testing || (
+                        state.hasModel &&
+                            !state.downloadProgress.containsKey(state.selectedModelId)
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     BrandText(
-                        if (state.testing) stringResource(R.string.testing)
+                        if (state.testing) stringResource(R.string.stop_generation)
                         else stringResource(R.string.test_model),
                     )
                 }

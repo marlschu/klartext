@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.service.voice.VoiceInteractionSession
 import android.service.voice.VoiceInteractionSessionService
 import android.view.View
+import android.view.WindowManager
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
@@ -30,8 +31,11 @@ class KlarTextVoiceInteractionSession(context: Context) : VoiceInteractionSessio
     }
 
     override fun onCreateContentView(): View {
+        configureInputWindow()
         val voiceController = VoiceAssistantController(sessionContext).also { controller = it }
         return ComposeView(sessionContext).also { view ->
+            view.isFocusable = true
+            view.isFocusableInTouchMode = true
             view.setViewTreeLifecycleOwner(lifecycleOwner)
             view.setViewCompositionStrategy(
                 ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
@@ -55,7 +59,15 @@ class KlarTextVoiceInteractionSession(context: Context) : VoiceInteractionSessio
     }
 
     override fun onShow(args: Bundle?, showFlags: Int) {
+        configureInputWindow()
         lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+    }
+
+    private fun configureInputWindow() {
+        getWindow().window?.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED,
+        )
     }
 
     override fun onHide() {

@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -33,6 +34,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(MainUiState())
     val uiState = _uiState.asStateFlow()
     private var lastDownloadRevision = -1L
+    private var testJob: Job? = null
+    private var testGeneration: Generation? = null
 
     init {
         refresh()
@@ -170,23 +173,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ) {
             return
         }
-        viewModelScope.launch {
+        testJob = viewModelScope.launch {
+            var generation: Generation? = null
             _uiState.update { it.copy(testing = true, testResult = null, message = "Loading model…") }
             try {
                 LlmEngine.ensureLoaded(app)
                 _uiState.update { it.copy(message = "Generating a local test response…") }
+                val currentGeneration = LlmEngine.startGeneration("Say hello in one short sentence.")
+                generation = currentGeneration
+                testGeneration = currentGeneration
                 val result = StringBuilder()
-                LlmEngine.generate("Say hello in one short sentence.").collect { result.append(it) }
+                currentGeneration.text().collect { result.append(it) }
+                testGeneration = null
                 _uiState.update {
                     it.copy(testResult = result.toString(), message = "Local model test complete")
                 }
             } catch (e: CancellationException) {
+                _uiState.update { it.copy(message = "Generation stopped") }
                 throw e
             } catch (t: Throwable) {
                 _uiState.update { it.copy(message = "Model test failed: ${t.message ?: "unknown error"}") }
             } finally {
+                if (testGeneration === generation) testGeneration = null
                 _uiState.update { it.copy(testing = false) }
             }
         }
+    }
+
+    fun stopGeneration() {
+        if (!_uiState.value.testing) return
+        val generation = testGeneration
+        testGeneration = null
+        generation?.cancel()
+        testJob?.cancel()
+        testJob = null
+        _uiState.update { it.copy(testing = false, message = "Generation stopped") }
+    }
+
+    override fun onCleared() {
+        testGeneration?.cancel()
+        testJob?.cancel()
+        super.onCleared()
     }
 }

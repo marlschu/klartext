@@ -197,6 +197,14 @@ fun ProcessTextScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (state.modelName.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            BrandText(
+                                text = "${state.modelName} · ${state.backend}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     IconButton(onClick = onClose) {
                         Icon(
@@ -266,24 +274,45 @@ fun ProcessTextScreen(
                         }
                     } else if (state.selectedText.isNotBlank()) {
                         item {
-                            Box {
-                                OutlinedButton(onClick = { languageMenu = true }) {
-                                    BrandText("${stringResource(R.string.language)}: ${state.targetLanguage}")
-                                }
-                                DropdownMenu(
-                                    expanded = languageMenu,
-                                    onDismissRequest = { languageMenu = false },
-                                ) {
-                                    languages.forEach { language ->
-                                        DropdownMenuItem(
-                                            text = { BrandText(language) },
-                                            onClick = {
-                                                viewModel.setTargetLanguage(language)
-                                                languageMenu = false
-                                            },
-                                        )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    OutlinedButton(
+                                        onClick = { languageMenu = true },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        BrandText("${stringResource(R.string.language)}: ${state.targetLanguage}")
+                                    }
+                                    DropdownMenu(
+                                        expanded = languageMenu,
+                                        onDismissRequest = { languageMenu = false },
+                                    ) {
+                                        languages.forEach { language ->
+                                            DropdownMenuItem(
+                                                text = { BrandText(language) },
+                                                onClick = {
+                                                    viewModel.setTargetLanguage(language)
+                                                    languageMenu = false
+                                                },
+                                            )
+                                        }
                                     }
                                 }
+                                FilterChip(
+                                    selected = state.thinkingEnabled,
+                                    onClick = viewModel::toggleThinking,
+                                    enabled = !state.busy,
+                                    label = {
+                                        BrandText(
+                                            stringResource(
+                                                if (state.thinkingEnabled) R.string.thinking_on
+                                                else R.string.thinking_off
+                                            ),
+                                        )
+                                    },
+                                )
                             }
                         }
 
@@ -303,19 +332,29 @@ fun ProcessTextScreen(
 
                     if (state.busy) {
                         item {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                    strokeWidth = 3.dp,
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                BrandText(
-                                    if (state.status == ProcessStatus.LOADING) {
-                                        stringResource(R.string.loading)
-                                    } else {
-                                        stringResource(R.string.thinking)
-                                    },
-                                )
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        strokeWidth = 3.dp,
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    BrandText(
+                                        if (state.status == ProcessStatus.LOADING) {
+                                            stringResource(R.string.loading)
+                                        } else {
+                                            stringResource(R.string.thinking)
+                                        },
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = viewModel::stopGeneration,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(Icons.Filled.Stop, contentDescription = null)
+                                    Spacer(Modifier.width(8.dp))
+                                    BrandText(stringResource(R.string.stop_generation))
+                                }
                             }
                         }
                     }

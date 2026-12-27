@@ -42,6 +42,7 @@ data class VoiceUiState(
     val microphoneGranted: Boolean = false,
     val hasModel: Boolean = false,
     val voiceReplies: Boolean = true,
+    val thinkingEnabled: Boolean = Prefs.thinkingEnabled,
 )
 
 class VoiceAssistantController(context: Context) {
@@ -62,10 +63,12 @@ class VoiceAssistantController(context: Context) {
             ) == PackageManager.PERMISSION_GRANTED,
             hasModel = ModelManager.hasModel(appContext),
             voiceReplies = Prefs.voiceReplies,
+            thinkingEnabled = Prefs.thinkingEnabled,
         ),
     )
     val state = _state.asStateFlow()
     private var generationJob: Job? = null
+    private var activeGeneration: Generation? = null
     private var nextMessageId = 0L
     private var interactionVersion = 0L
 
@@ -80,7 +83,7 @@ class VoiceAssistantController(context: Context) {
             VoiceStatus.SPEAKING,
             -> {
                 interactionVersion++
-                generationJob?.cancel()
+                cancelGeneration()
                 recognizer.close()
                 tts.stop()
                 _state.update { it.copy(status = VoiceStatus.IDLE, partialText = "") }
@@ -89,10 +92,31 @@ class VoiceAssistantController(context: Context) {
             else -> Unit
         }
         interactionVersion++
-        generationJob?.cancel()
+        cancelGeneration()
         tts.stop()
         recognizer.close()
         startListening()
+    }
+
+    fun sendMessage(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val hasModel = ModelManager.hasModel(appContext)
+        _state.update { it.copy(hasModel = hasModel) }
+        if (!hasModel) {
+            _state.update {
+                it.copy(
+                    status = VoiceStatus.ERROR,
+                    error = appContext.getString(R.string.voice_no_model),
+                )
+            }
+            return
+        }
+        interactionVersion++
+        cancelGeneration()
+        recognizer.close()
+        tts.stop()
+        handleUserText(trimmed, interactionVersion)
     }
 
     fun toggleVoiceReplies() {
@@ -111,22 +135,35 @@ class VoiceAssistantController(context: Context) {
         }
     }
 
+    fun toggleThinking() {
+        if (_state.value.status == VoiceStatus.THINKING) return
+        val enabled = !Prefs.thinkingEnabled
+        Prefs.thinkingEnabled = enabled
+        _state.update { it.copy(thinkingEnabled = enabled) }
+    }
+
     fun stop() {
         interactionVersion++
-        generationJob?.cancel()
+        cancelGeneration()
         recognizer.close()
         tts.stop()
-        LlmEngine.close()
         _state.update { it.copy(status = VoiceStatus.IDLE, partialText = "") }
     }
 
     fun close() {
         interactionVersion++
-        generationJob?.cancel()
+        cancelGeneration()
         recognizer.close()
         tts.close()
-        LlmEngine.close()
         scope.cancel()
+    }
+
+    private fun cancelGeneration() {
+        val generation = activeGeneration
+        activeGeneration = null
+        generation?.cancel()
+        generationJob?.cancel()
+        generationJob = null
     }
 
     private fun startListening() {
@@ -175,7 +212,7 @@ class VoiceAssistantController(context: Context) {
             },
             onError = { message ->
                 if (interaction == interactionVersion) {
-                    generationJob?.cancel()
+                    cancelGeneration()
                     _state.update {
                         it.copy(
                             status = VoiceStatus.ERROR,
@@ -205,6 +242,7 @@ class VoiceAssistantController(context: Context) {
             )
         }
         generationJob = scope.launch {
+            var generation: Generation? = null
             try {
                 LlmEngine.ensureLoaded(appContext)
                 if (interaction != interactionVersion) return@launch
@@ -213,9 +251,13 @@ class VoiceAssistantController(context: Context) {
                 _state.update {
                     it.copy(messages = it.messages + VoiceMessage(assistantId, "", isUser = false))
                 }
-                LlmEngine.generate(prompt).collect { token ->
+                val currentGeneration = LlmEngine.startGeneration(prompt)
+                generation = currentGeneration
+                activeGeneration = currentGeneration
+                currentGeneration.text().collect { token ->
                     appendToMessage(assistantId, token, interaction)
                 }
+                if (activeGeneration === currentGeneration) activeGeneration = null
                 if (interaction != interactionVersion) return@launch
                 val response = _state.value.messages
                     .firstOrNull { it.id == assistantId }
@@ -249,6 +291,9 @@ class VoiceAssistantController(context: Context) {
                     _state.update { it.copy(status = VoiceStatus.IDLE) }
                 }
             } catch (e: CancellationException) {
+                if (interaction == interactionVersion && _state.value.status == VoiceStatus.THINKING) {
+                    _state.update { it.copy(status = VoiceStatus.IDLE) }
+                }
                 throw e
             } catch (t: Throwable) {
                 if (interaction == interactionVersion) {
@@ -259,6 +304,8 @@ class VoiceAssistantController(context: Context) {
                         )
                     }
                 }
+            } finally {
+                if (activeGeneration === generation) activeGeneration = null
             }
         }
     }

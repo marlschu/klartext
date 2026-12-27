@@ -56,6 +56,7 @@ class SettingsActivity : ComponentActivity() {
     private var dynamicColor by mutableStateOf(Prefs.dynamicColor)
     private var amoledDark by mutableStateOf(Prefs.amoledDark)
     private var reducedMotion by mutableStateOf(Prefs.reducedMotion)
+    private var thinkingEnabled by mutableStateOf(Prefs.thinkingEnabled)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,6 +80,7 @@ class SettingsActivity : ComponentActivity() {
                     dynamicColor = dynamicColor,
                     amoledDark = amoledDark,
                     reducedMotion = reducedMotion,
+                    thinkingEnabled = thinkingEnabled,
                     onThemeModeChange = {
                         themeMode = it
                         Prefs.themeMode = it
@@ -95,6 +97,10 @@ class SettingsActivity : ComponentActivity() {
                         reducedMotion = it
                         Prefs.reducedMotion = it
                     },
+                    onThinkingEnabledChange = {
+                        thinkingEnabled = it
+                        Prefs.thinkingEnabled = it
+                    },
                 )
             }
         }
@@ -106,6 +112,7 @@ class SettingsActivity : ComponentActivity() {
         dynamicColor = Prefs.dynamicColor
         amoledDark = Prefs.amoledDark
         reducedMotion = Prefs.reducedMotion
+        thinkingEnabled = Prefs.thinkingEnabled
         viewModel.refresh()
     }
 }
@@ -119,10 +126,12 @@ fun SettingsScreen(
     dynamicColor: Boolean,
     amoledDark: Boolean,
     reducedMotion: Boolean,
+    thinkingEnabled: Boolean,
     onThemeModeChange: (AppThemeMode) -> Unit,
     onDynamicColorChange: (Boolean) -> Unit,
     onAmoledDarkChange: (Boolean) -> Unit,
     onReducedMotionChange: (Boolean) -> Unit,
+    onThinkingEnabledChange: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -291,6 +300,15 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+
+            item {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.thinking_mode),
+                    description = stringResource(R.string.thinking_mode_description),
+                    checked = thinkingEnabled,
+                    onCheckedChange = onThinkingEnabledChange,
+                )
             }
 
             item {

@@ -47,6 +47,10 @@ object Prefs {
         get() = sp(App.appContext).getBoolean("speak_explanations", false)
         set(v) = sp(App.appContext).edit().putBoolean("speak_explanations", v).apply()
 
+    var thinkingEnabled: Boolean
+        get() = sp(App.appContext).getBoolean("thinking_enabled", false)
+        set(v) = sp(App.appContext).edit().putBoolean("thinking_enabled", v).apply()
+
     var voiceSpeed: Float
         get() = sp(App.appContext).getFloat("voice_speed", 1.0f).coerceIn(0.7f, 1.3f)
         set(v) = sp(App.appContext).edit().putFloat("voice_speed", v.coerceIn(0.7f, 1.3f)).apply()
