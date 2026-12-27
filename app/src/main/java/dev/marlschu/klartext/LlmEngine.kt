@@ -32,7 +32,7 @@ object LlmEngine {
     private fun ensureLoadedBlocking(ctx: Context) {
         val model = ModelManager.modelFile(ctx)
         if (!model.exists()) {
-            throw IllegalStateException("No model installed. Open KlarText to download one.")
+            throw IllegalStateException("No model installed. Open klartext. to download one.")
         }
         val backendName = Prefs.backend
         val key = modelKey(model, backendName)

@@ -41,6 +41,7 @@ data class VoiceUiState(
     val offlineTtsAvailable: Boolean = false,
     val microphoneGranted: Boolean = false,
     val hasModel: Boolean = false,
+    val voiceReplies: Boolean = true,
 )
 
 class VoiceAssistantController(context: Context) {
@@ -60,6 +61,7 @@ class VoiceAssistantController(context: Context) {
                 Manifest.permission.RECORD_AUDIO,
             ) == PackageManager.PERMISSION_GRANTED,
             hasModel = ModelManager.hasModel(appContext),
+            voiceReplies = Prefs.voiceReplies,
         ),
     )
     val state = _state.asStateFlow()
@@ -78,6 +80,13 @@ class VoiceAssistantController(context: Context) {
         tts.stop()
         recognizer.close()
         startListening()
+    }
+
+    fun toggleVoiceReplies() {
+        val enabled = !_state.value.voiceReplies
+        Prefs.voiceReplies = enabled
+        if (!enabled) tts.stop()
+        _state.update { it.copy(voiceReplies = enabled) }
     }
 
     fun stop() {
@@ -106,7 +115,7 @@ class VoiceAssistantController(context: Context) {
             !state.apiSupported -> appContext.getString(R.string.voice_api)
             !state.microphoneGranted -> appContext.getString(R.string.voice_no_mic)
             !state.recognitionAvailable -> appContext.getString(R.string.voice_no_recognition)
-            Prefs.voiceReplies && !state.offlineTtsAvailable -> appContext.getString(R.string.voice_no_tts)
+            _state.value.voiceReplies && !state.offlineTtsAvailable -> appContext.getString(R.string.voice_no_tts)
             else -> null
         }
         if (error != null) {
@@ -180,7 +189,7 @@ class VoiceAssistantController(context: Context) {
                     ?.text
                     .orEmpty()
                     .trim()
-                if (response.isNotEmpty() && Prefs.voiceReplies) {
+                if (response.isNotEmpty() && _state.value.voiceReplies) {
                     _state.update { it.copy(status = VoiceStatus.SPEAKING) }
                     tts.speak(response) {
                         if (interaction == interactionVersion) {

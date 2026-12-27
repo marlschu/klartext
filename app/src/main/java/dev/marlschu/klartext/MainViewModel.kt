@@ -57,7 +57,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     downloadingModelId = option.id,
                     downloadProgress = 0,
                     testResult = null,
-                    message = "Downloading ${option.name}. Keep KlarText open until it finishes.",
+                    message = "Downloading ${option.name}. Keep klartext. open until it finishes.",
                 )
             }
             try {
@@ -71,7 +71,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 Prefs.backend = option.backend
                 Prefs.modelUrl = option.url
                 refresh()
-                _uiState.update { it.copy(message = "${option.name} is ready. KlarText now works offline.") }
+                _uiState.update { it.copy(message = "${option.name} is ready. klartext. now works offline.") }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -91,7 +91,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 LlmEngine.close()
                 ModelManager.import(app, uri)
                 refresh()
-                _uiState.update { it.copy(message = "Model imported. KlarText now works offline.") }
+                _uiState.update { it.copy(message = "Model imported. klartext. now works offline.") }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {

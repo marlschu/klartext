@@ -32,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,7 +55,7 @@ fun MainScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
+                title = { BrandText(stringResource(R.string.app_name)) },
                 actions = {
                     IconButton(onClick = onSettings) {
                         Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings))
@@ -79,13 +78,13 @@ fun MainScreen(
                     ),
                 ) {
                     Column(modifier = Modifier.padding(24.dp)) {
-                        Text(
+                        BrandText(
                             text = stringResource(R.string.main_tagline),
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                         )
                         Spacer(Modifier.height(8.dp))
-                        Text(
+                        BrandText(
                             text = stringResource(R.string.main_subtitle),
                             style = MaterialTheme.typography.bodyLarge,
                         )
@@ -102,7 +101,7 @@ fun MainScreen(
                 item {
                     Card {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text(state.message.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+                            BrandText(state.message.orEmpty(), style = MaterialTheme.typography.bodyMedium)
                             if (state.testing || state.importing) {
                                 Spacer(Modifier.height(12.dp))
                                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -114,12 +113,12 @@ fun MainScreen(
 
             item {
                 Column {
-                    Text(
+                    BrandText(
                         text = stringResource(R.string.models_title),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
-                    Text(
+                    BrandText(
                         text = stringResource(R.string.models_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -147,9 +146,9 @@ fun MainScreen(
                         Icon(Icons.Filled.UploadFile, contentDescription = null)
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.import_model))
+                    BrandText(stringResource(R.string.import_model))
                 }
-                Text(
+                BrandText(
                     text = stringResource(R.string.keep_open),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -163,7 +162,7 @@ fun MainScreen(
                     enabled = state.hasModel && !state.testing && state.downloadingModelId == null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
+                    BrandText(
                         if (state.testing) stringResource(R.string.testing)
                         else stringResource(R.string.test_model),
                     )
@@ -171,12 +170,12 @@ fun MainScreen(
                 if (state.testResult != null) {
                     Card(modifier = Modifier.padding(top = 12.dp)) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
+                            BrandText(
                                 text = stringResource(R.string.local_test_result),
                                 style = MaterialTheme.typography.labelLarge,
                             )
                             Spacer(Modifier.height(4.dp))
-                            Text(state.testResult.orEmpty())
+                            BrandText(state.testResult.orEmpty())
                         }
                     }
                 }
@@ -191,7 +190,7 @@ fun MainScreen(
             }
 
             item {
-                Text(
+                BrandText(
                     text = stringResource(R.string.privacy_footer),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -207,7 +206,7 @@ private fun StatusChip(text: String) {
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
     ) {
-        Text(
+        BrandText(
             text = text,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
             style = MaterialTheme.typography.labelLarge,
@@ -226,26 +225,26 @@ private fun ModelCard(
     Card {
         Column(modifier = Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                BrandText(
                     text = option.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
                 if (option.recommended) {
-                    AssistChip(onClick = {}, label = { Text(stringResource(R.string.recommended)) })
+                    AssistChip(onClick = {}, label = { BrandText(stringResource(R.string.recommended)) })
                 } else if (installed) {
-                    AssistChip(onClick = {}, label = { Text(stringResource(R.string.installed)) })
+                    AssistChip(onClick = {}, label = { BrandText(stringResource(R.string.installed)) })
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Text(
+            BrandText(
                 text = option.description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            Text(
+            BrandText(
                 text = "${option.sizeLabel} · ${option.backend}",
                 style = MaterialTheme.typography.labelLarge,
             )
@@ -255,7 +254,7 @@ private fun ModelCard(
                     progress = { state.downloadProgress / 100f },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text(
+                BrandText(
                     text = "${state.downloadProgress}%",
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(top = 4.dp),
@@ -272,7 +271,7 @@ private fun ModelCard(
                     contentDescription = null,
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(
+                BrandText(
                     when {
                         downloading -> stringResource(R.string.downloading)
                         installed -> stringResource(R.string.installed)
@@ -292,13 +291,13 @@ private fun AssistantCard(
 ) {
     Card {
         Column(modifier = Modifier.padding(20.dp)) {
-            Text(
+            BrandText(
                 text = stringResource(R.string.assistant_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(8.dp))
-            Text(
+            BrandText(
                 text = stringResource(R.string.assistant_description),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -327,7 +326,7 @@ private fun AssistantCard(
             Button(onClick = onAssistant, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.Mic, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(
+                BrandText(
                     if (capabilities.assistantHeld) stringResource(R.string.assistant_enabled)
                     else stringResource(R.string.setup_assistant),
                 )
@@ -335,11 +334,11 @@ private fun AssistantCard(
             if (!capabilities.microphoneGranted) {
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = onGrantMicrophone, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.grant_microphone))
+                    BrandText(stringResource(R.string.grant_microphone))
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Text(
+            BrandText(
                 text = stringResource(
                     if (capabilities.isReady) R.string.voice_ready else R.string.voice_not_ready,
                 ),
@@ -367,12 +366,12 @@ private fun CapabilityRow(label: String, available: Boolean) {
             modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(8.dp))
-        Text(
+        BrandText(
             text = label,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
         )
-        Text(
+        BrandText(
             text = stringResource(if (available) R.string.available else R.string.unavailable),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

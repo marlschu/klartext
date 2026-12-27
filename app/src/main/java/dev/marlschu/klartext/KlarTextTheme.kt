@@ -3,6 +3,7 @@ package dev.marlschu.klartext
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
@@ -12,6 +13,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
@@ -25,29 +27,50 @@ private val KlarTextShapes = Shapes(
 
 @Composable
 fun KlarTextTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    themeMode: AppThemeMode = Prefs.themeMode,
+    dynamicColor: Boolean = Prefs.dynamicColor,
+    amoledDark: Boolean = Prefs.amoledDark,
+    reducedMotion: Boolean = Prefs.reducedMotion,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val colorScheme = when {
-        darkTheme && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> dynamicDarkColorScheme(context)
-        !darkTheme && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> dynamicLightColorScheme(context)
+    val darkTheme = when (themeMode) {
+        AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.DARK -> true
+    }
+    val canUseDynamicColor = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val baseScheme = when {
+        darkTheme && canUseDynamicColor -> dynamicDarkColorScheme(context)
+        !darkTheme && canUseDynamicColor -> dynamicLightColorScheme(context)
         darkTheme -> darkColorScheme(
-            primary = androidx.compose.ui.graphics.Color(0xFFD0BCFF),
-            primaryContainer = androidx.compose.ui.graphics.Color(0xFF4F378B),
-            secondaryContainer = androidx.compose.ui.graphics.Color(0xFF4A4458),
+            primary = Color(0xFFD0BCFF),
+            primaryContainer = Color(0xFF4F378B),
+            secondaryContainer = Color(0xFF4A4458),
         )
         else -> lightColorScheme(
-            primary = androidx.compose.ui.graphics.Color(0xFF6750A4),
-            primaryContainer = androidx.compose.ui.graphics.Color(0xFFEADDFF),
-            secondaryContainer = androidx.compose.ui.graphics.Color(0xFFE8DEF8),
+            primary = Color(0xFF6750A4),
+            primaryContainer = Color(0xFFEADDFF),
+            secondaryContainer = Color(0xFFE8DEF8),
         )
     }
+    val colorScheme = if (darkTheme && amoledDark) baseScheme.amoled() else baseScheme
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
-        motionScheme = MotionScheme.expressive(),
+        motionScheme = if (reducedMotion) MotionScheme.standard() else MotionScheme.expressive(),
         shapes = KlarTextShapes,
         typography = Typography(),
         content = content,
     )
 }
+
+private fun ColorScheme.amoled(): ColorScheme = copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceVariant = Color(0xFF121212),
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color.Black,
+    surfaceContainer = Color(0xFF080808),
+    surfaceContainerHigh = Color(0xFF101010),
+    surfaceContainerHighest = Color(0xFF161616),
+)
