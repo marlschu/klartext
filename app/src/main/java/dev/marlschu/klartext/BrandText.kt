@@ -58,7 +58,7 @@ fun BrandText(
     softWrap: Boolean = true,
     maxLines: Int = Int.MAX_VALUE,
     minLines: Int = 1,
-    onTextLayout: ((androidx.compose.ui.text.TextLayoutResult) -> Unit)? = null,
+    onTextLayout: (androidx.compose.ui.text.TextLayoutResult) -> Unit = {},
     style: TextStyle = LocalTextStyle.current,
 ) {
     val branded = remember(text) { brandedText(text) }
