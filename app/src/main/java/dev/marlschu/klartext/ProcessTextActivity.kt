@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -344,6 +346,42 @@ fun ProcessTextScreen(
                                         text = state.result,
                                         style = MaterialTheme.typography.bodyLarge,
                                     )
+                                }
+                            }
+                        }
+
+                        if (state.lastAction == Prompts.Action.EXPLAIN) {
+                            item {
+                                Column {
+                                    OutlinedButton(
+                                        onClick = {
+                                            if (state.speaking) viewModel.stopSpeaking()
+                                            else viewModel.speakResult()
+                                        },
+                                        enabled = !state.busy,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Icon(
+                                            if (state.speaking) Icons.Filled.Stop
+                                            else Icons.Filled.VolumeUp,
+                                            contentDescription = null,
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        BrandText(
+                                            stringResource(
+                                                if (state.speaking) R.string.stop_speaking
+                                                else R.string.talk_out_loud
+                                            ),
+                                        )
+                                    }
+                                    if (state.speechError != null) {
+                                        BrandText(
+                                            text = state.speechError.orEmpty(),
+                                            modifier = Modifier.padding(top = 8.dp),
+                                            color = MaterialTheme.colorScheme.error,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -27,6 +27,9 @@ data class ProcessUiState(
     val result: String = "",
     val status: ProcessStatus = ProcessStatus.IDLE,
     val error: String? = null,
+    val lastAction: Prompts.Action? = null,
+    val speaking: Boolean = false,
+    val speechError: String? = null,
 ) {
     val busy: Boolean
         get() = status == ProcessStatus.LOADING || status == ProcessStatus.THINKING
@@ -36,6 +39,7 @@ class ProcessTextViewModel(application: Application) : AndroidViewModel(applicat
     private val app = application
     private val _uiState = MutableStateFlow(ProcessUiState())
     val uiState = _uiState.asStateFlow()
+    private val tts = OfflineTts(app) {}
     private var job: Job? = null
 
     fun initialize(selectedText: String, readOnly: Boolean) {
@@ -60,10 +64,18 @@ class ProcessTextViewModel(application: Application) : AndroidViewModel(applicat
         val state = _uiState.value
         if (state.busy || state.selectedText.isBlank() || !state.hasModel) return
         job?.cancel()
+        tts.stop()
         val prompt = Prompts.prompt(action, state.selectedText, state.targetLanguage)
         job = viewModelScope.launch {
             _uiState.update {
-                it.copy(result = "", status = ProcessStatus.LOADING, error = null)
+                it.copy(
+                    result = "",
+                    status = ProcessStatus.LOADING,
+                    error = null,
+                    lastAction = action,
+                    speaking = false,
+                    speechError = null,
+                )
             }
             try {
                 LlmEngine.ensureLoaded(app)
@@ -72,6 +84,9 @@ class ProcessTextViewModel(application: Application) : AndroidViewModel(applicat
                     _uiState.update { current -> current.copy(result = current.result + token) }
                 }
                 _uiState.update { it.copy(status = ProcessStatus.DONE) }
+                if (action == Prompts.Action.EXPLAIN && Prefs.speakExplanations) {
+                    speakResult()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -85,8 +100,35 @@ class ProcessTextViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    fun speakResult() {
+        val text = _uiState.value.result
+        if (text.isBlank() || _uiState.value.speaking) return
+        tts.stop()
+        _uiState.update { it.copy(speaking = true, speechError = null) }
+        try {
+            tts.speak(
+                text = text,
+                onDone = { _uiState.update { it.copy(speaking = false) } },
+                onError = { message ->
+                    _uiState.update { it.copy(speaking = false, speechError = message) }
+                },
+                locale = VoiceModelCatalog.localeForLanguage(Prefs.targetLanguage),
+            )
+        } catch (t: Throwable) {
+            _uiState.update {
+                it.copy(speaking = false, speechError = t.message ?: "unknown error")
+            }
+        }
+    }
+
+    fun stopSpeaking() {
+        tts.stop()
+        _uiState.update { it.copy(speaking = false) }
+    }
+
     override fun onCleared() {
         job?.cancel()
+        tts.close()
         super.onCleared()
     }
 }

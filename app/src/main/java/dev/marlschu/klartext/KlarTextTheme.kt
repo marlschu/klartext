@@ -54,7 +54,11 @@ fun KlarTextTheme(
             secondaryContainer = Color(0xFFE8DEF8),
         )
     }
-    val colorScheme = if (darkTheme && amoledDark) baseScheme.amoled() else baseScheme
+    val colorScheme = when {
+        darkTheme && amoledDark -> baseScheme.amoled()
+        !darkTheme && themeMode == AppThemeMode.LIGHT -> baseScheme.white()
+        else -> baseScheme
+    }
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
         motionScheme = if (reducedMotion) MotionScheme.standard() else MotionScheme.expressive(),
@@ -63,6 +67,17 @@ fun KlarTextTheme(
         content = content,
     )
 }
+
+private fun ColorScheme.white(): ColorScheme = copy(
+    background = Color.White,
+    surface = Color.White,
+    surfaceVariant = Color(0xFFF2F2F2),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White,
+    surfaceContainerHigh = Color(0xFFF7F7F7),
+    surfaceContainerHighest = Color(0xFFFAFAFA),
+)
 
 private fun ColorScheme.amoled(): ColorScheme = copy(
     background = Color.Black,

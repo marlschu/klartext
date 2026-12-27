@@ -15,7 +15,7 @@ object ModelCatalog {
         ModelOption(
             id = "gemma4_e4b_gpu",
             name = "Gemma 4 E4B GPU",
-            description = "Best quality and acceleration for your Pixel 10 Pro. Recommended for 16 GB phones.",
+            description = "Best quality and GPU acceleration for capable devices. Recommended for high-end phones.",
             sizeLabel = "~3.4 GB",
             url = "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it-gpu.litertlm",
             backend = "GPU",

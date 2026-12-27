@@ -30,13 +30,13 @@ object Prefs {
         set(v) = sp(App.appContext).edit().putString("selected_model_id", v).apply()
 
     var selectedSttModelId: String
-        get() = sp(App.appContext).getString("selected_stt_model_id", "whisper_small_int8")
-            ?: "whisper_small_int8"
+        get() = sp(App.appContext).getString("selected_stt_model_id", VoiceModelCatalog.defaultSttId)
+            ?: VoiceModelCatalog.defaultSttId
         set(v) = sp(App.appContext).edit().putString("selected_stt_model_id", v).apply()
 
     var selectedTtsModelId: String
-        get() = sp(App.appContext).getString("selected_tts_model_id", "kokoro_v11_full")
-            ?: "kokoro_v11_full"
+        get() = sp(App.appContext).getString("selected_tts_model_id", VoiceModelCatalog.defaultTtsId)
+            ?: VoiceModelCatalog.defaultTtsId
         set(v) = sp(App.appContext).edit().putString("selected_tts_model_id", v).apply()
 
     var voiceReplies: Boolean

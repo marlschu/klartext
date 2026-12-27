@@ -54,7 +54,7 @@ class VoiceAssistantController(context: Context) {
     }
     private val _state = MutableStateFlow(
         VoiceUiState(
-            apiSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+            apiSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
             recognitionAvailable = recognizer.isAvailable(),
             microphoneGranted = ContextCompat.checkSelfPermission(
                 appContext,
@@ -70,10 +70,23 @@ class VoiceAssistantController(context: Context) {
     private var interactionVersion = 0L
 
     fun toggleMicrophone() {
-        if (_state.value.status == VoiceStatus.LISTENING) {
-            recognizer.stopListening()
-            _state.update { it.copy(status = VoiceStatus.THINKING) }
-            return
+        when (_state.value.status) {
+            VoiceStatus.LISTENING -> {
+                recognizer.stopListening()
+                _state.update { it.copy(status = VoiceStatus.THINKING) }
+                return
+            }
+            VoiceStatus.THINKING,
+            VoiceStatus.SPEAKING,
+            -> {
+                interactionVersion++
+                generationJob?.cancel()
+                recognizer.close()
+                tts.stop()
+                _state.update { it.copy(status = VoiceStatus.IDLE, partialText = "") }
+                return
+            }
+            else -> Unit
         }
         interactionVersion++
         generationJob?.cancel()
@@ -86,7 +99,16 @@ class VoiceAssistantController(context: Context) {
         val enabled = !_state.value.voiceReplies
         Prefs.voiceReplies = enabled
         if (!enabled) tts.stop()
-        _state.update { it.copy(voiceReplies = enabled) }
+        _state.update {
+            it.copy(
+                voiceReplies = enabled,
+                status = if (!enabled && it.status == VoiceStatus.SPEAKING) {
+                    VoiceStatus.IDLE
+                } else {
+                    it.status
+                },
+            )
+        }
     }
 
     fun stop() {
@@ -108,6 +130,17 @@ class VoiceAssistantController(context: Context) {
     }
 
     private fun startListening() {
+        _state.update {
+            it.copy(
+                recognitionAvailable = recognizer.isAvailable(),
+                offlineTtsAvailable = tts.isReady(),
+                microphoneGranted = ContextCompat.checkSelfPermission(
+                    appContext,
+                    Manifest.permission.RECORD_AUDIO,
+                ) == PackageManager.PERMISSION_GRANTED,
+                hasModel = ModelManager.hasModel(appContext),
+            )
+        }
         val interaction = interactionVersion
         val state = _state.value
         val error = when {
@@ -191,17 +224,27 @@ class VoiceAssistantController(context: Context) {
                     .trim()
                 if (response.isNotEmpty() && _state.value.voiceReplies) {
                     _state.update { it.copy(status = VoiceStatus.SPEAKING) }
-                    tts.speak(response) {
-                        if (interaction == interactionVersion) {
-                            _state.update { current ->
-                                if (current.status == VoiceStatus.SPEAKING) {
-                                    current.copy(status = VoiceStatus.IDLE)
-                                } else {
-                                    current
+                    tts.speak(
+                        text = response,
+                        onDone = {
+                            if (interaction == interactionVersion) {
+                                _state.update { current ->
+                                    if (current.status == VoiceStatus.SPEAKING) {
+                                        current.copy(status = VoiceStatus.IDLE)
+                                    } else {
+                                        current
+                                    }
                                 }
                             }
-                        }
-                    }
+                        },
+                        onError = { message ->
+                            if (interaction == interactionVersion) {
+                                _state.update {
+                                    it.copy(status = VoiceStatus.ERROR, error = message)
+                                }
+                            }
+                        },
+                    )
                 } else {
                     _state.update { it.copy(status = VoiceStatus.IDLE) }
                 }

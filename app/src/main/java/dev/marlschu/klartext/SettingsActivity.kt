@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -45,9 +47,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 class SettingsActivity : ComponentActivity() {
 
+    private val viewModel: MainViewModel by viewModels()
     private var themeMode by mutableStateOf(Prefs.themeMode)
     private var dynamicColor by mutableStateOf(Prefs.dynamicColor)
     private var amoledDark by mutableStateOf(Prefs.amoledDark)
@@ -64,6 +68,7 @@ class SettingsActivity : ComponentActivity() {
                 reducedMotion = reducedMotion,
             ) {
                 SettingsScreen(
+                    viewModel = viewModel,
                     onBack = { finish() },
                     onDeleteModel = {
                         LlmEngine.close()
@@ -101,11 +106,13 @@ class SettingsActivity : ComponentActivity() {
         dynamicColor = Prefs.dynamicColor
         amoledDark = Prefs.amoledDark
         reducedMotion = Prefs.reducedMotion
+        viewModel.refresh()
     }
 }
 
 @Composable
 fun SettingsScreen(
+    viewModel: MainViewModel,
     onBack: () -> Unit,
     onDeleteModel: () -> Unit,
     themeMode: AppThemeMode,
@@ -118,6 +125,7 @@ fun SettingsScreen(
     onReducedMotionChange: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val languages = remember {
         listOf(
             "German", "English", "French", "Spanish", "Italian", "Portuguese",
@@ -337,6 +345,46 @@ fun SettingsScreen(
                     text = stringResource(R.string.tts_language_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            item {
+                VoiceModelSectionHeader(
+                    title = stringResource(R.string.stt_models_title),
+                    subtitle = stringResource(R.string.stt_models_subtitle),
+                )
+            }
+
+            items(state.sttModels, key = { it.id }) { option ->
+                VoiceModelCard(
+                    option = option,
+                    installed = state.installedSttModelIds.contains(option.id),
+                    selected = state.selectedSttModelId == option.id,
+                    downloading = state.downloadingVoiceModelId == option.id,
+                    progress = state.voiceDownloadProgress,
+                    enabled = state.downloadingModelId == null &&
+                        state.downloadingVoiceModelId == null && !state.importing,
+                    onSelect = { viewModel.selectVoiceModel(option) },
+                )
+            }
+
+            item {
+                VoiceModelSectionHeader(
+                    title = stringResource(R.string.tts_models_title),
+                    subtitle = stringResource(R.string.tts_models_subtitle),
+                )
+            }
+
+            items(state.ttsModels, key = { it.id }) { option ->
+                VoiceModelCard(
+                    option = option,
+                    installed = state.installedTtsModelIds.contains(option.id),
+                    selected = state.selectedTtsModelId == option.id,
+                    downloading = state.downloadingVoiceModelId == option.id,
+                    progress = state.voiceDownloadProgress,
+                    enabled = state.downloadingModelId == null &&
+                        state.downloadingVoiceModelId == null && !state.importing,
+                    onSelect = { viewModel.selectVoiceModel(option) },
                 )
             }
 

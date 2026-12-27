@@ -102,7 +102,7 @@ fun MainScreen(
                     Card {
                         Column(modifier = Modifier.padding(16.dp)) {
                             BrandText(state.message.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-                            if (state.testing || state.importing) {
+                            if (state.testing || state.importing || state.downloadingVoiceModelId != null) {
                                 Spacer(Modifier.height(12.dp))
                                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             }
@@ -137,7 +137,8 @@ fun MainScreen(
             item {
                 OutlinedButton(
                     onClick = onImport,
-                    enabled = state.downloadingModelId == null && !state.importing,
+                    enabled = state.downloadingModelId == null &&
+                        state.downloadingVoiceModelId == null && !state.importing,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     if (state.importing) {
@@ -159,7 +160,8 @@ fun MainScreen(
             item {
                 Button(
                     onClick = viewModel::testModel,
-                    enabled = state.hasModel && !state.testing && state.downloadingModelId == null,
+                    enabled = state.hasModel && !state.testing && state.downloadingModelId == null &&
+                        state.downloadingVoiceModelId == null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     BrandText(
@@ -179,6 +181,46 @@ fun MainScreen(
                         }
                     }
                 }
+            }
+
+            item {
+                VoiceModelSectionHeader(
+                    title = stringResource(R.string.stt_models_title),
+                    subtitle = stringResource(R.string.stt_models_subtitle),
+                )
+            }
+
+            items(state.sttModels, key = { it.id }) { option ->
+                VoiceModelCard(
+                    option = option,
+                    installed = state.installedSttModelIds.contains(option.id),
+                    selected = state.selectedSttModelId == option.id,
+                    downloading = state.downloadingVoiceModelId == option.id,
+                    progress = state.voiceDownloadProgress,
+                    enabled = state.downloadingModelId == null &&
+                        state.downloadingVoiceModelId == null && !state.importing,
+                    onSelect = { viewModel.selectVoiceModel(option) },
+                )
+            }
+
+            item {
+                VoiceModelSectionHeader(
+                    title = stringResource(R.string.tts_models_title),
+                    subtitle = stringResource(R.string.tts_models_subtitle),
+                )
+            }
+
+            items(state.ttsModels, key = { it.id }) { option ->
+                VoiceModelCard(
+                    option = option,
+                    installed = state.installedTtsModelIds.contains(option.id),
+                    selected = state.selectedTtsModelId == option.id,
+                    downloading = state.downloadingVoiceModelId == option.id,
+                    progress = state.voiceDownloadProgress,
+                    enabled = state.downloadingModelId == null &&
+                        state.downloadingVoiceModelId == null && !state.importing,
+                    onSelect = { viewModel.selectVoiceModel(option) },
+                )
             }
 
             item {
@@ -263,7 +305,8 @@ private fun ModelCard(
             Spacer(Modifier.height(12.dp))
             Button(
                 onClick = onSelect,
-                enabled = state.downloadingModelId == null && !state.importing,
+                enabled = state.downloadingModelId == null &&
+                    state.downloadingVoiceModelId == null && !state.importing,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(
