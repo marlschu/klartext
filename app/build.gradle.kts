@@ -12,8 +12,8 @@ android {
         applicationId = "dev.marlschu.klartext"
         minSdk = 28
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     buildTypes {
@@ -55,6 +55,8 @@ dependencies {
     implementation("com.google.ai.edge.litert:litert-gpu:2.5.0") {
         exclude(group = "com.google.ai.edge.litert", module = "litert")
     }
+
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.4")
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.10.0")

@@ -1,68 +1,56 @@
 package dev.marlschu.klartext
 
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.os.RemoteException
-import android.speech.RecognitionListener
 import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import java.util.Locale
 
 class OnDeviceRecognitionService : RecognitionService() {
 
-    private var recognizer: SpeechRecognizer? = null
+    private var recognizer: OnDeviceSpeechRecognizer? = null
+    private var session = 0L
 
     override fun onStartListening(recognizerIntent: Intent, listener: RecognitionService.Callback) {
         closeCurrent()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
-        ) {
-            deliver { listener.error(SpeechRecognizer.ERROR_CLIENT) }
-            return
+        val currentSession = ++session
+        val currentRecognizer = OnDeviceSpeechRecognizer(this)
+        recognizer = currentRecognizer
+        val locale = recognizerIntent.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { Locale.forLanguageTag(it) }
+            ?: Locale.getDefault()
+
+        currentRecognizer.start(
+            locale = locale,
+            onPartial = { text ->
+                if (currentSession == session && text.isNotBlank()) {
+                    deliver { listener.partialResults(text.resultBundle()) }
+                }
+            },
+            onResult = { text ->
+                if (currentSession == session) {
+                    deliver { listener.results(text.resultBundle()) }
+                    closeCurrent()
+                }
+            },
+            onError = {
+                if (currentSession == session) {
+                    deliver { listener.error(SpeechRecognizer.ERROR_CLIENT) }
+                    closeCurrent()
+                }
+            },
+            onEndpoint = {
+                if (currentSession == session) {
+                    deliver { listener.endOfSpeech() }
+                }
+            },
+        )
+        if (currentSession == session) {
+            deliver { listener.readyForSpeech(Bundle()) }
         }
-
-        val current = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-        recognizer = current
-        current.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {
-                deliver { listener.readyForSpeech(params) }
-            }
-
-            override fun onBeginningOfSpeech() {
-                deliver { listener.beginningOfSpeech() }
-            }
-
-            override fun onRmsChanged(rmsdB: Float) {
-                deliver { listener.rmsChanged(rmsdB) }
-            }
-
-            override fun onBufferReceived(buffer: ByteArray?) {
-                deliver { listener.bufferReceived(buffer) }
-            }
-
-            override fun onEndOfSpeech() {
-                deliver { listener.endOfSpeech() }
-            }
-
-            override fun onError(error: Int) {
-                deliver { listener.error(error) }
-                closeCurrent()
-            }
-
-            override fun onResults(results: Bundle?) {
-                deliver { listener.results(results) }
-                closeCurrent()
-            }
-
-            override fun onPartialResults(partialResults: Bundle?) {
-                deliver { listener.partialResults(partialResults) }
-            }
-
-            override fun onEvent(eventType: Int, params: Bundle?) = Unit
-        })
-        recognizerIntent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-        current.startListening(recognizerIntent)
     }
 
     override fun onCancel(listener: RecognitionService.Callback) {
@@ -79,10 +67,9 @@ class OnDeviceRecognitionService : RecognitionService() {
     }
 
     private fun closeCurrent() {
-        val current = recognizer
+        session += 1
+        recognizer?.close()
         recognizer = null
-        current?.cancel()
-        current?.destroy()
     }
 
     private fun deliver(block: () -> Unit) {
@@ -91,5 +78,9 @@ class OnDeviceRecognitionService : RecognitionService() {
         } catch (_: RemoteException) {
             closeCurrent()
         }
+    }
+
+    private fun String.resultBundle(): Bundle = Bundle().apply {
+        putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf(this@resultBundle))
     }
 }
